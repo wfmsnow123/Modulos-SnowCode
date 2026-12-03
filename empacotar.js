@@ -1,5 +1,8 @@
-// Gera dist/horas-extras-<versao>.zip e grava o sha256 dele no module.json (o de fora, que vai na release).
+// Gera dist/<id>-<versao>.zip e grava no module.json o download desta versão e o sha256 do zip.
 // Uso: node empacotar.js   (usa o fflate do SnowCode: SNOWCODE_DIR, padrão ../SnowCode)
+// Convenção dos módulos no GitLab (grupo snowd-group/snowcode-modulos): Package Registry genérico do projeto,
+//   manifest = .../packages/generic/<id>/latest/module.json
+//   download = .../packages/generic/<id>/<versao>/<id>-<versao>.zip
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -10,22 +13,31 @@ const SNOW = process.env.SNOWCODE_DIR || path.join(RAIZ, '..', 'SnowCode');
 const { zipSync } = require(require.resolve('fflate', { paths: [SNOW, RAIZ] }));
 const ARQUIVOS = ['module.json', 'main.js', 'renderer.js', 'renderer.css', 'LICENSE'];
 
-const arqMan = path.join(RAIZ, 'module.json');
-const man = JSON.parse(fs.readFileSync(arqMan, 'utf8'));
-const nome = `${man.id}-${man.versao}.zip`;
-man.download = man.download.replace(/\/download\/v[^/]+\/[^/]+$/, `/download/v${man.versao}/${nome}`);
-
-const entradas = {};
-for (const f of ARQUIVOS) {
-  const p = path.join(RAIZ, f);
-  if (!fs.existsSync(p)) continue;
-  entradas[f] = f === 'module.json' ? Buffer.from(JSON.stringify({ ...man, sha256: undefined }, null, 2)) : fs.readFileSync(p);
+function empacotar() {
+  const arqMan = path.join(RAIZ, 'module.json');
+  const man = JSON.parse(fs.readFileSync(arqMan, 'utf8'));
+  const nome = `${man.id}-${man.versao}.zip`;
+  const base = man.manifest.replace(/\/latest\/module\.json$/, '');
+  if (base === man.manifest) throw new Error('module.json: manifest precisa terminar em /latest/module.json');
+  man.download = `${base}/${man.versao}/${nome}`;
+  const entradas = {};
+  for (const f of ARQUIVOS) {
+    const p = path.join(RAIZ, f);
+    if (!fs.existsSync(p)) continue;
+    entradas[f] = f === 'module.json' ? Buffer.from(JSON.stringify({ ...man, sha256: undefined }, null, 2)) : fs.readFileSync(p);
+  }
+  for (const k of ['main', 'renderer', 'estilos']) if (man[k] && !entradas[man[k]]) throw new Error(`arquivo ${man[k]} não existe`);
+  const zip = Buffer.from(zipSync(entradas, { level: 9, mtime: new Date('2026-01-01T00:00:00Z') }));
+  fs.mkdirSync(path.join(RAIZ, 'dist'), { recursive: true });
+  fs.writeFileSync(path.join(RAIZ, 'dist', nome), zip);
+  man.sha256 = crypto.createHash('sha256').update(zip).digest('hex');
+  fs.writeFileSync(arqMan, JSON.stringify(man, null, 2) + '\n');
+  fs.copyFileSync(arqMan, path.join(RAIZ, 'dist', 'module.json'));
+  return { man, nome, zip: path.join(RAIZ, 'dist', nome), manifesto: path.join(RAIZ, 'dist', 'module.json'), base };
 }
-const zip = Buffer.from(zipSync(entradas, { level: 9, mtime: new Date('2026-01-01T00:00:00Z') }));
-fs.mkdirSync(path.join(RAIZ, 'dist'), { recursive: true });
-fs.writeFileSync(path.join(RAIZ, 'dist', nome), zip);
-man.sha256 = crypto.createHash('sha256').update(zip).digest('hex');
-fs.writeFileSync(arqMan, JSON.stringify(man, null, 2) + '\n');
-fs.copyFileSync(arqMan, path.join(RAIZ, 'dist', 'module.json'));
-console.log(`dist/${nome}  sha256 ${man.sha256}`);
-console.log('Na release: suba dist/module.json e o zip com a tag v' + man.versao + '.');
+
+module.exports = { empacotar };
+if (require.main === module) {
+  const r = empacotar();
+  console.log(`dist/${r.nome}  sha256 ${r.man.sha256}`);
+}

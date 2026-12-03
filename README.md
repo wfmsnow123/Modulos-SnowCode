@@ -22,7 +22,12 @@ O login fica no cofre do SnowCode (`he.usuario` e `he.senha`). Os cookies da ses
 
 ```sh
 node --test test/he.test.js   # regras + execução real contra um Ponto Web simulado (usa ../SnowCode)
-node empacotar.js             # dist/horas-extras-<versao>.zip e o sha256 no module.json
+node empacotar.js             # só gera dist/horas-extras-<versao>.zip e o sha256 no module.json
+node publicar.js              # empacota e publica no Package Registry do GitLab (glab logado); --simular só mostra
 ```
 
-Para publicar, crie uma release `v<versao>` com `dist/module.json` e o zip. Depois, em SnowCode → Módulos, cole a URL do `module.json`.
+Para publicar uma versão nova, suba `versao` no `module.json` e rode `node publicar.js`.
+
+**Instalar:** em SnowCode → Módulos, cole `https://gitlab.com/api/v4/projects/89846470/packages/generic/horas-extras/latest/module.json`. O projeto é privado, então o cofre do SnowCode precisa de um token do GitLab (escopo `read_api`) com `gitlab.com` em "Hosts permitidos".
+
+**Novo módulo:** crie um projeto no grupo `snowd-group/snowcode-modulos`, copie `empacotar.js` e `publicar.js` e aponte `manifest` para `https://gitlab.com/api/v4/projects/<id>/packages/generic/<id-do-modulo>/latest/module.json`.
