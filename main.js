@@ -1,0 +1,303 @@
+// Módulo "Horas Extras" do SnowCode: lê as marcações do Ponto Web (Humanus) com a credencial do usuário,
+// guarda cada dia e calcula banco/HE pelas regras do manual de RH do Grupo OM (GOM MAN-04B).
+// SOMENTE LEITURA: o cliente só aceita as 4 chamadas da lista PERMITIDAS. Registrar ponto (btMarca) e qualquer
+// outra ação do site ficam bloqueadas aqui, de propósito.
+'use strict';
+
+const ORIGEM = 'https://humanus.crsistemas.net.br';
+const BASE = '/PONTOWEB/OPUS/Forms/';
+const URL_PONTO_WEB = `${ORIGEM}${BASE}Login.aspx`;
+const PERMITIDAS = new Set([
+  'GET Login.aspx?out=1',
+  'POST Login.aspx?out=1',
+  'GET HMenuPrincipal.aspx',
+  'POST HMenuPrincipal.aspx/CarregaGradeMarcacoes',
+]);
+const SESSAO = 'pontoweb';
+
+// ---------- regras (manual GOM MAN-04B) ----------
+const JORNADA = 8 * 60 + 48; // 8h48 de segunda a sexta
+const BANCO_MAX_DIA = 72; // até a 10ª hora (1h12) vai para o banco; acima é HE 50%
+const CORTE_MADRUGADA = 5 * 60; // marcação antes das 05:00 fecha a jornada do dia anterior
+const DIAS_GUARDADOS = 90;
+const HORARIOS = [12, 18]; // leituras automáticas (além da abertura)
+
+const pad = (n) => String(n).padStart(2, '0');
+const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const deIso = (s) => { const [a, m, d] = s.split('-').map(Number); return new Date(a, m - 1, d); };
+const br = (s) => { const [a, m, d] = s.split('-'); return `${d}/${m}/${a}`; };
+const somaDias = (s, n) => { const d = deIso(s); d.setDate(d.getDate() + n); return iso(d); };
+const hm = (min) => { const neg = min < 0; const a = Math.abs(Math.round(min)); return `${neg ? '-' : ''}${pad(Math.floor(a / 60))}:${pad(a % 60)}`; };
+const relogio = (min) => `${pad(Math.floor((min % 1440) / 60))}:${pad(min % 60)}`;
+
+function pascoa(ano) { // Meeus/Jones/Butcher
+  const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(ano, mes - 1, dia);
+}
+function feriadosNacionais(ano) {
+  const fixos = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'].map((x) => `${ano}-${x}`);
+  const sexta = pascoa(ano); sexta.setDate(sexta.getDate() - 2);
+  return [...fixos, iso(sexta)];
+}
+
+function criarRegras(extras = () => []) {
+  const cache = new Map();
+  const ehFeriado = (s) => {
+    const ano = Number(s.slice(0, 4));
+    if (!cache.has(ano)) cache.set(ano, new Set(feriadosNacionais(ano)));
+    return cache.get(ano).has(s) || (extras() || []).includes(s);
+  };
+  const ehUtil = (s) => { const w = deIso(s).getDay(); return w >= 1 && w <= 5 && !ehFeriado(s); };
+  const proximoUtil = (s) => { let d = somaDias(s, 1); while (!ehUtil(d)) d = somaDias(d, 1); return d; };
+  function tipo(s) {
+    const w = deIso(s).getDay();
+    if (ehFeriado(s)) return { tipo: 'feriado', previsto: 0 };
+    if (w === 0) return { tipo: 'domingo', previsto: 0 };
+    if (w === 6) return { tipo: 'sabado', previsto: 0 };
+    let previsto = JORNADA;
+    // feriado em dia de semana: os 48 min não trabalhados descontam no próximo dia útil (ex.: 9h36)
+    let ant = somaDias(s, -1);
+    while ([0, 6].includes(deIso(ant).getDay())) ant = somaDias(ant, -1);
+    while (ehFeriado(ant) && ![0, 6].includes(deIso(ant).getDay())) { previsto += 48; ant = somaDias(ant, -1); }
+    // semana com feriado no sábado: os 48 min diários viram crédito (jornada de 8h)
+    if (ehFeriado(somaDias(s, 6 - w))) previsto -= 48;
+    return { tipo: 'util', previsto };
+  }
+  return { ehFeriado, ehUtil, proximoUtil, tipo };
+}
+
+function calcular(diaIso, marcas, regras, agoraMin) {
+  const { tipo, previsto } = regras.tipo(diaIso);
+  const m = [...marcas].sort((a, b) => a - b);
+  const aberto = m.length % 2 === 1;
+  const pares = [];
+  for (let i = 0; i < m.length; i += 2) pares.push([m[i], m[i + 1] ?? (agoraMin ?? m[i])]);
+  const trabalhado = pares.reduce((s, [e, x]) => s + Math.max(0, x - e), 0);
+  const quando = (limite) => {
+    let acc = 0;
+    for (const [e, x] of pares) { if (acc + (x - e) >= limite) return e + (limite - acc); acc += x - e; }
+    return null;
+  };
+  const r = { dia: diaIso, tipo, previsto, marcas: m, aberto, trabalhado, banco: 0, he50: 0, he100: 0, inicioHE: null, fimHE: null };
+  if (tipo === 'util') {
+    const limite = previsto + BANCO_MAX_DIA;
+    r.banco = Math.min(trabalhado, limite) - previsto;
+    r.he50 = Math.max(0, trabalhado - limite);
+    r.limite = limite;
+    r.passaLimiteAs = quando(limite);
+    if (r.he50 > 0) { r.inicioHE = r.passaLimiteAs; r.fimHE = pares[pares.length - 1][1]; }
+  } else if (tipo === 'sabado') {
+    r.banco = Math.round(trabalhado * 1.5); // 1h de sábado = 1h30 de descanso (só com autorização prévia)
+  } else if (trabalhado > 0) {
+    r.he100 = trabalhado; // domingo/feriado: tudo é HE 100% (com autorização)
+    r.inicioHE = m[0]; r.fimHE = pares[pares.length - 1][1];
+  }
+  return r;
+}
+
+const dataHora = (dia, min) => `${br(min >= 1440 ? somaDias(dia, 1) : dia)} ${relogio(min)}`;
+const textoHE = (r) => `${dataHora(r.dia, r.inicioHE)} → ${dataHora(r.dia, r.fimHE)} (${hm(r.he50 + r.he100)})`;
+
+// marcações do Ponto Web -> dias guardados; madrugada fecha o dia anterior
+function juntar(dias, lista, agoraMs = Date.now()) {
+  for (const x of lista) {
+    let dia = x.data, min = x.min;
+    if (min < CORTE_MADRUGADA) { dia = somaDias(dia, -1); min += 1440; }
+    const reg = (dias[dia] ||= { marcas: [] });
+    if (!reg.marcas.includes(min)) reg.marcas.push(min);
+    reg.marcas.sort((a, b) => a - b);
+    reg.atualizado = agoraMs;
+    if (x.pendente) reg.pendente = true;
+  }
+  for (const k of Object.keys(dias).sort().slice(0, -DIAS_GUARDADOS)) delete dias[k];
+  return dias;
+}
+
+// ---------- cliente do Ponto Web (lista de chamadas permitidas) ----------
+function criarCliente(snow, credencial) {
+  let logado = false;
+  const relativo = (u) => {
+    let p; try { p = new URL(u, ORIGEM + BASE); } catch { return null; }
+    if (p.origin !== ORIGEM || !p.pathname.startsWith(BASE)) return null;
+    return p.pathname.slice(BASE.length) + p.search;
+  };
+  async function chamar(metodo, rel, { corpo, tipo, xhr } = {}, saltos = 0) {
+    if (!PERMITIDAS.has(`${metodo} ${rel}`)) throw new Error(`Chamada bloqueada pelo módulo (somente leitura): ${metodo} ${rel}`);
+    const cabecalhos = { 'User-Agent': 'Mozilla/5.0 SnowCode' };
+    if (tipo) cabecalhos['Content-Type'] = tipo;
+    if (xhr) cabecalhos['X-Requested-With'] = 'XMLHttpRequest';
+    const r = await snow.fetch(ORIGEM + BASE + rel, { metodo, cabecalhos, corpo, sessao: SESSAO, timeoutMs: 20000 });
+    if (r.redirecionamento !== undefined) {
+      const destino = relativo(r.redirecionamento || '');
+      if (!destino || saltos > 4) throw new Error('Redirecionamento inesperado do Ponto Web.');
+      if (/^Login\.aspx/i.test(destino)) return { status: 401, texto: '', destino };
+      return chamar('GET', destino, {}, saltos + 1);
+    }
+    return { status: r.status, texto: r.corpo || '', destino: rel };
+  }
+  const desescapar = (s) => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'");
+  async function entrar() {
+    const { usuario, senha } = await credencial();
+    if (!usuario || !senha) throw Object.assign(new Error('Login do Ponto Web não configurado.'), { semLogin: true });
+    if (!snow.sessao) throw new Error('Este SnowCode não guarda sessão (cookies) para módulos: atualize o SnowCode.');
+    await snow.sessao.limpar(SESSAO);
+    logado = false;
+    const tela = await chamar('GET', 'Login.aspx?out=1');
+    const campos = new URLSearchParams();
+    for (const m of tela.texto.matchAll(/<input[^>]*type="hidden"[^>]*>/gi)) {
+      const nome = /name="([^"]+)"/.exec(m[0])?.[1];
+      if (nome) campos.set(nome, desescapar(/value="([^"]*)"/.exec(m[0])?.[1] || ''));
+    }
+    campos.set('txUserID', usuario);
+    campos.set('txUserPWD', senha);
+    campos.set('btnAcessar', 'Acessar');
+    const r = await chamar('POST', 'Login.aspx?out=1', { corpo: campos.toString(), tipo: 'application/x-www-form-urlencoded' });
+    if (r.status !== 200 || !/^HMenuPrincipal\.aspx/i.test(r.destino)) {
+      throw Object.assign(new Error('O Ponto Web recusou o login. Confira usuário e senha.'), { loginRecusado: true });
+    }
+    logado = true;
+  }
+  async function marcacoesDeHoje(tentativa = 0) {
+    if (!logado) await entrar();
+    const r = await chamar('POST', 'HMenuPrincipal.aspx/CarregaGradeMarcacoes', { corpo: '{}', tipo: 'application/json; charset=utf-8', xhr: true });
+    let j = null;
+    try { const o = JSON.parse(r.texto); j = typeof o.d === 'string' ? JSON.parse(o.d) : o.d; } catch { /* sessão caiu: resposta não é JSON */ }
+    if (!j || r.status !== 200) {
+      if (tentativa) throw new Error('O Ponto Web não devolveu as marcações.');
+      logado = false;
+      return marcacoesDeHoje(1);
+    }
+    if (!j.Sucesso) throw new Error(j.Mensagem || 'O Ponto Web respondeu sem sucesso.');
+    return (j.Marcacoes || []).filter((x) => !x.Desconsidera).map((x) => {
+      const [d, mo, a] = String(x.DataMarcacao).split('/');
+      const h = String(x.HoraMarcacao).padStart(4, '0');
+      return { data: `${a}-${mo}-${d}`, min: Number(h.slice(0, 2)) * 60 + Number(h.slice(2)), pendente: !!x.PendenteAprovGestor };
+    });
+  }
+  return { marcacoesDeHoje, esquecer: async () => { logado = false; await snow.sessao?.limpar(SESSAO); } };
+}
+
+// ---------- módulo ----------
+async function ativar(snow, { agora: relogioFn = () => new Date() } = {}) {
+  let cfg = { dias: {}, dispensados: {}, feriadosExtras: [], urlSolicitacao: '', ultimaLeitura: null, ...((await snow.config.get('dados')) || {}) };
+  const salvar = async () => { await snow.config.set('dados', cfg); };
+  const regras = criarRegras(() => cfg.feriadosExtras);
+  const credencial = async () => ({ usuario: await snow.credencial('he.usuario'), senha: await snow.credencial('he.senha') });
+  const cliente = criarCliente(snow, credencial);
+  let ultimoErro = '';
+  let puxando = null;
+  let temLogin = false;
+  const atualizarTemLogin = async () => { try { const c = await credencial(); temLogin = !!(c.usuario && c.senha); } catch { temLogin = false; } };
+  await atualizarTemLogin();
+
+  const agora = () => { const d = relogioFn(); return { hoje: iso(d), min: d.getHours() * 60 + d.getMinutes(), h: d.getHours() }; };
+
+  function dias(qtd = 31) {
+    const { hoje, min } = agora();
+    return Object.keys(cfg.dias).sort().reverse().slice(0, qtd).map((k) => {
+      const reg = cfg.dias[k];
+      const aberto = k === hoje ? min : (k === somaDias(hoje, -1) && min < CORTE_MADRUGADA ? min + 1440 : null);
+      const r = calcular(k, reg.marcas || [], regras, aberto);
+      return {
+        ...r, solicitado: !!reg.solicitado, motivo: reg.motivo || '', pendente: !!reg.pendente, prazo: regras.proximoUtil(k),
+        hoje: k === hoje, textoHE: r.he50 + r.he100 > 0 ? textoHE(r) : '',
+        inicioTxt: r.inicioHE != null ? dataHora(k, r.inicioHE) : '', fimTxt: r.fimHE != null ? dataHora(k, r.fimHE) : '',
+        marcasTxt: r.marcas.map(relogio),
+      };
+    });
+  }
+
+  function avisos() {
+    const { hoje, h } = agora();
+    const lista = [];
+    const reg = cfg.dias[hoje];
+    if (regras.ehUtil(hoje) && h >= 6 && h < 20 && cfg.ultimaLeitura && !reg?.marcas?.length && cfg.dispensados.entrada !== hoje && !ultimoErro) {
+      lista.push({ id: `entrada:${hoje}`, tipo: 'entrada', dia: hoje, texto: 'Você ainda não bateu o ponto de entrada hoje.' });
+    }
+    for (const r of dias(7)) {
+      if (r.dia >= hoje || r.solicitado || !(r.he50 + r.he100) || r.prazo < hoje) continue;
+      lista.push({ id: `he:${r.dia}`, tipo: 'he', dia: r.dia, texto: `HE de ${br(r.dia)} sem solicitação: ${r.textoHE}. Prazo: ${br(r.prazo)}.`, copiar: r.textoHE });
+    }
+    return lista;
+  }
+
+  const estado = () => ({
+    dias: dias(), avisos: avisos(), temLogin, erro: ultimoErro, puxando: !!puxando, ultimaLeitura: cfg.ultimaLeitura,
+    feriadosExtras: cfg.feriadosExtras, urlSolicitacao: cfg.urlSolicitacao, urlPontoWeb: URL_PONTO_WEB, hoje: agora().hoje,
+  });
+  const avisar = () => snow.enviar('he:mudou', estado()).catch(() => {});
+
+  async function puxar(motivo) {
+    if (puxando) return puxando;
+    puxando = (async () => {
+      avisar();
+      try {
+        const lista = await cliente.marcacoesDeHoje();
+        juntar(cfg.dias, lista);
+        cfg.ultimaLeitura = Date.now();
+        await salvar();
+        ultimoErro = '';
+        await snow.log(`${motivo}: ${lista.length} marcação(ões) de hoje lidas.`);
+        return true;
+      } catch (e) {
+        ultimoErro = String(e?.message || e);
+        if (/bloquead/i.test(ultimoErro) && /cofre/i.test(ultimoErro)) ultimoErro = 'O cofre está bloqueado: desbloqueie para o módulo ler o login.';
+        await snow.log(`${motivo}: erro - ${ultimoErro}`);
+        return false;
+      } finally {
+        puxando = null;
+        avisar();
+      }
+    })();
+    return puxando;
+  }
+
+  await snow.handle('he:estado', () => estado());
+  await snow.handle('he:puxar', async () => { await puxar('manual'); return estado(); });
+  await snow.handle('he:salvarLogin', async (d = {}) => {
+    const usuario = String(d.usuario || '').trim(); const senha = String(d.senha || '');
+    if (!usuario || !senha) throw new Error('Informe usuário e senha.');
+    const meta = { hosts: ['humanus.crsistemas.net.br'] };
+    await snow.salvarCredencial('he.usuario', usuario, { ...meta, titulo: 'Ponto Web: usuário' });
+    await snow.salvarCredencial('he.senha', senha, { ...meta, titulo: 'Ponto Web: senha' });
+    await cliente.esquecer();
+    await atualizarTemLogin();
+    const ok = await puxar('login');
+    return { ok, estado: estado() };
+  });
+  await snow.handle('he:esquecerLogin', async () => {
+    await snow.apagarCredencial('he.usuario'); await snow.apagarCredencial('he.senha');
+    await cliente.esquecer(); temLogin = false; ultimoErro = ''; avisar(); return estado();
+  });
+  await snow.handle('he:marcar', async (dia, campos = {}) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dia))) throw new Error('dia inválido');
+    const reg = (cfg.dias[dia] ||= { marcas: [] });
+    if ('solicitado' in campos) reg.solicitado = !!campos.solicitado;
+    if ('motivo' in campos) reg.motivo = String(campos.motivo || '').slice(0, 500);
+    await salvar(); avisar(); return estado();
+  });
+  await snow.handle('he:dispensarEntrada', async () => { cfg.dispensados.entrada = agora().hoje; await salvar(); avisar(); return estado(); });
+  await snow.handle('he:configurar', async (c = {}) => {
+    if (Array.isArray(c.feriadosExtras)) cfg.feriadosExtras = c.feriadosExtras.map(String).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x));
+    if (typeof c.urlSolicitacao === 'string') cfg.urlSolicitacao = /^https:\/\//.test(c.urlSolicitacao.trim()) ? c.urlSolicitacao.trim() : '';
+    await salvar(); avisar(); return estado();
+  });
+
+  // ---------- agenda: abertura, 12h e 18h ----------
+  const timers = [];
+  function agendar(hora) {
+    const alvo = relogioFn(); alvo.setHours(hora, 0, 0, 0);
+    if (alvo <= relogioFn()) alvo.setDate(alvo.getDate() + 1);
+    const t = setTimeout(async () => { if (temLogin) await puxar(`${hora}h`); agendar(hora); }, alvo - relogioFn());
+    timers.push(t);
+  }
+  HORARIOS.forEach(agendar);
+  const inicial = setTimeout(() => { if (temLogin) puxar('abertura'); else avisar(); }, 8000);
+  timers.push(inicial);
+  snow.aoFechar(() => { for (const t of timers) clearTimeout(t); });
+}
+
+module.exports = { ativar, _interno: { criarRegras, calcular, juntar, criarCliente, textoHE, PERMITIDAS } };

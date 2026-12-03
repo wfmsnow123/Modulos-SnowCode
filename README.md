@@ -1,0 +1,28 @@
+# Horas Extras: módulo do SnowCode
+
+Este módulo lê as marcações do **Ponto Web (Humanus)** com o seu login. Ele guarda cada dia e calcula o banco de horas e as HE pelas regras do manual de RH do Grupo OM (GOM MAN-04B).
+
+**Ele só lê.** O cliente aceita apenas 4 chamadas: abrir o login, enviar o login, abrir o menu e ler a grade de marcações. Ele nunca registra ponto.
+
+## O que faz
+
+- **Lê as marcações** ao abrir o SnowCode, às 12h, às 18h e quando você clica em **Puxar**. O Ponto Web mostra só o dia de hoje, por isso o módulo guarda cada leitura. Uma marcação antes das 05:00 fecha o dia anterior.
+- **Calcula cada dia:**
+  - A jornada é de 8h48, ou 9h36 no dia útil depois de um feriado.
+  - O que passar da jornada até a 10ª hora vai para o banco.
+  - Acima disso é HE 50%.
+  - Domingo e feriado contam como HE 100%.
+  - No sábado, 1h vale 1h30 de banco.
+- **Avisa** quando a entrada de hoje ainda não foi batida e quando existe HE sem solicitação dentro do prazo (até o próximo dia útil). O aviso de HE tem botões para copiar os horários e para marcar como "já solicitei".
+- **Mostra uma tela** com os KPIs do dia e a lista dos últimos dias. Clicar no início ou no fim da HE copia o horário. Também há um campo de motivo, uma caixa "solicitado" e a configuração de feriados extras e do link do formulário da intranet.
+
+O login fica no cofre do SnowCode (`he.usuario` e `he.senha`). Os cookies da sessão ficam no processo principal do SnowCode e nunca chegam ao módulo; isso exige um SnowCode com `snow.fetch({ sessao })`.
+
+## Desenvolver
+
+```sh
+node --test test/he.test.js   # regras + execução real contra um Ponto Web simulado (usa ../SnowCode)
+node empacotar.js             # dist/horas-extras-<versao>.zip e o sha256 no module.json
+```
+
+Para publicar, crie uma release `v<versao>` com `dist/module.json` e o zip. Depois, em SnowCode → Módulos, cole a URL do `module.json`.
