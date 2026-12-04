@@ -126,3 +126,17 @@ test('módulo num processo real: login com cookie guardado no main, só chamadas
   assert.equal(m.dias.find((d) => d.dia === '2026-12-02').motivo, 'deploy');
   assert.ok(eventos.some(([c]) => c === 'he:mudou'));
 });
+
+test('dia anterior só com a saída depois da meia-noite fica incompleto (sem banco negativo)', async () => {
+  const { ativar } = require('../main.js');
+  const canais = {}; let cfg = { dias: { '2026-12-02': { marcas: [1457] } } };
+  const snow = {
+    handle: async (c, fn) => { canais[c] = fn; }, enviar: async () => {}, log: async () => {}, aoFechar: () => {},
+    credencial: async () => null, config: { get: async () => cfg, set: async (k, v) => { cfg = v; } },
+  };
+  await ativar(snow, { agora: () => new Date(2026, 11, 3, 22, 0) });
+  const e = await canais['he:estado']();
+  const d2 = e.dias.find((d) => d.dia === '2026-12-02');
+  assert.equal(d2.incompleto, true); assert.equal(d2.banco, 0); assert.deepEqual(d2.marcasTxt, ['00:17⁺¹']);
+  assert.ok(!e.avisos.some((a) => a.dia === '2026-12-02'));
+});

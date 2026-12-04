@@ -86,8 +86,8 @@ function Dia({ d, setEstado }) {
   return h('tr', { className: d.hoje ? 'he-hoje' : '' },
     h('td', null, `${br(d.dia).slice(0, 5)} `, h('span', { className: 'dica' }, diaSemana(d.dia)), d.tipo !== 'util' ? h('span', { className: 'chip he-chip' }, d.tipo) : null),
     h('td', { className: 'he-marcas' }, d.marcasTxt.join('  ') || '—', d.aberto ? h('span', { className: 'dica' }, ' (aberto)') : null, d.pendente ? h('span', { className: 'badge badge--warn' }, 'pendente') : null),
-    h('td', null, hm(d.trabalhado)),
-    h('td', { className: d.banco < 0 ? 'he-neg' : '' }, d.tipo === 'util' || d.banco ? hm(d.banco) : '—'),
+    d.incompleto ? h('td', { colSpan: 2 }, h('span', { className: 'badge badge--warn', title: 'Faltam batidas deste dia: o Ponto Web só mostra o dia atual e o módulo não leu o dia inteiro. Confira no portal.' }, 'incompleto')) : h('td', null, hm(d.trabalhado)),
+    d.incompleto ? null : h('td', { className: d.banco < 0 ? 'he-neg' : '' }, d.tipo === 'util' || d.banco ? hm(d.banco) : '—'),
     h('td', null, temHE ? h('strong', null, `${hm(d.he50 + d.he100)} ${d.he100 ? '(100%)' : '(50%)'}`) : '—'),
     h('td', null, temHE ? h('div', { className: 'he-periodo' },
       h('button', { className: 'btn btn--ghost', title: 'Copiar início', onClick: () => copiar(d.inicioTxt) }, d.inicioTxt),
@@ -122,7 +122,7 @@ function Tela() {
   if (!estado) return h('div', { className: 'vazio' }, ic('loading codicon-modifier-spin'));
   const hoje = estado.dias.find((d) => d.hoje);
   const semHE = estado.dias.filter((d) => d.he50 + d.he100 > 0 && !d.solicitado && !d.hoje);
-  const bancoPeriodo = estado.dias.reduce((s, d) => s + (d.hoje ? 0 : d.banco), 0);
+  const bancoPeriodo = estado.dias.reduce((s, d) => s + (d.hoje || d.incompleto ? 0 : d.banco), 0);
   return h('div', { className: 'he-tela' },
     h('header', { className: 'tela-cabecalho' },
       ic('watch'), h('h2', null, 'Horas Extras'),

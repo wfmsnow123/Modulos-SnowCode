@@ -21,7 +21,7 @@ O login fica no cofre do SnowCode (`he.usuario` e `he.senha`). Os cookies da ses
 ## Desenvolver
 
 ```sh
-node --test test/he.test.js   # regras + execução real contra um Ponto Web simulado (usa ../SnowCode)
+node --test --test-force-exit test/he.test.js # regras + execução real contra um Ponto Web simulado (usa ../SnowCode)
 node empacotar.js             # só gera dist/horas-extras-<versao>.zip e o sha256 no module.json
 node publicar.js              # empacota e publica no Package Registry do GitLab (glab logado); --simular só mostra
 ```

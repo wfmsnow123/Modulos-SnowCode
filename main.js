@@ -218,11 +218,15 @@ async function ativar(snow, { agora: relogioFn = () => new Date() } = {}) {
       const reg = cfg.dias[k];
       const aberto = k === hoje ? min : (k === somaDias(hoje, -1) && min < CORTE_MADRUGADA ? min + 1440 : null);
       const r = calcular(k, reg.marcas || [], regras, aberto);
+      // dia passado com batida faltando (ex.: só a saída depois da meia-noite, lida no dia seguinte): não calcula
+      const incompleto = aberto == null && (!r.marcas.length || r.marcas.length % 2 === 1 || r.marcas[0] >= 1440);
+      if (incompleto) Object.assign(r, { banco: 0, he50: 0, he100: 0, inicioHE: null, fimHE: null, aberto: false });
       return {
+        incompleto,
         ...r, solicitado: !!reg.solicitado, motivo: reg.motivo || '', pendente: !!reg.pendente, prazo: regras.proximoUtil(k),
         hoje: k === hoje, textoHE: r.he50 + r.he100 > 0 ? textoHE(r) : '',
         inicioTxt: r.inicioHE != null ? dataHora(k, r.inicioHE) : '', fimTxt: r.fimHE != null ? dataHora(k, r.fimHE) : '',
-        marcasTxt: r.marcas.map(relogio),
+        marcasTxt: r.marcas.map((x) => relogio(x) + (x >= 1440 ? '⁺¹' : '')),
       };
     });
   }
