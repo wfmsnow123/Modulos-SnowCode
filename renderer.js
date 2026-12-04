@@ -154,7 +154,7 @@ function Tela() {
         h(Kpi, { rotulo: 'Hoje trabalhado', valor: hoje ? hm(hoje.trabalhado) : '—' }),
         h(Kpi, { rotulo: 'Banco hoje', valor: hoje ? hm(hoje.banco) : '—' }),
         h(Kpi, { rotulo: 'HE hoje', valor: hoje ? hm(hoje.he50 + hoje.he100) : '—', tom: hoje && hoje.he50 + hoje.he100 ? 'ok' : '' }),
-        h(Kpi, { rotulo: 'HE começa às', valor: hoje && hoje.tipo === 'util' && hoje.marcas.length ? (hoje.passaLimiteAs != null ? hoje.inicioTxt || '—' : previsaoHE(hoje)) : '—' }),
+        h(Kpi, { rotulo: 'HE começa às', valor: hoje && hoje.tipo === 'util' && hoje.marcas.length ? (hoje.passaLimiteAs != null ? (hoje.inicioTxt || '—').slice(-5) : previsaoHE(hoje)) : '—' }),
         h(Kpi, { rotulo: 'HE sem solicitação', valor: String(semHE.length), tom: semHE.length ? 'aviso' : '' }),
         h(Kpi, { rotulo: 'Banco (dias listados)', valor: hm(bancoPeriodo), tom: bancoPeriodo < 0 ? 'aviso' : '' })),
       estado.dias.length ? h('div', { className: 'cartao he-tabela' },

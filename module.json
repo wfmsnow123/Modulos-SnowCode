@@ -1,7 +1,7 @@
 {
   "id": "horas-extras",
   "titulo": "Horas Extras (Ponto Web)",
-  "versao": "1.2.0",
+  "versao": "1.2.1",
   "autores": [
     "Wesley Macena"
   ],
@@ -13,8 +13,8 @@
     "maximo": "1"
   },
   "manifest": "https://gitlab.com/api/v4/projects/89846470/packages/generic/horas-extras/latest/module.json",
-  "download": "https://gitlab.com/api/v4/projects/89846470/packages/generic/horas-extras/1.2.0/horas-extras-1.2.0.zip",
-  "sha256": "68b7811ba5f51e586fe3cdf901227157005e5803eef23db6a7f9335b608911d0",
+  "download": "https://gitlab.com/api/v4/projects/89846470/packages/generic/horas-extras/1.2.1/horas-extras-1.2.1.zip",
+  "sha256": "17cd59ebc407c5f6aa87a4a959fee5111238c6f62069ac38684aa5d8b1807f38",
   "permissoes": [
     "rede:humanus.crsistemas.net.br",
     "credenciais:he.*",
