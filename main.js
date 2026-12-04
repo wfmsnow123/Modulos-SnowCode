@@ -197,6 +197,13 @@ function criarCliente(snow, credencial) {
   return { marcacoesDeHoje, esquecer: async () => { logado = false; await snow.sessao?.limpar(SESSAO); } };
 }
 
+// batidas das duas fontes, sem repetir a mesma batida (diferença de até 1 min)
+function unir(a = [], b = []) {
+  const out = [];
+  for (const x of [...a, ...b].sort((p, q) => p - q)) if (!out.length || x - out[out.length - 1] > 1) out.push(x);
+  return out;
+}
+
 // ---------- portal (Marcação Ponto do mês: confirma os dias passados) ----------
 const BASE_PORTAL = '/PORTAL-PRD/OPUS/Forms/';
 const PAGINA_MARCACOES = 'HPonto2MarcacoesIndiv.aspx';
@@ -379,7 +386,7 @@ async function ativar(snow, { agora: relogioFn = () => new Date() } = {}) {
     for (let i = 1; i <= 7; i++) {
       const d = somaDias(hoje, -i);
       if (d === ontem && h < 12) continue;
-      if (cfg.dias[d]?.conferido) continue;
+      if (cfg.dias[d]?.conferido && cfg.dias[d].marcas.length % 2 === 0) continue;
       if (regras.ehUtil(d) || cfg.dias[d]?.marcas?.length) lista.push(d);
     }
     return lista;
@@ -399,7 +406,8 @@ async function ativar(snow, { agora: relogioFn = () => new Date() } = {}) {
         const marcas = lidos[d];
         if (!marcas) continue;
         const reg = (cfg.dias[d] ||= { marcas: [] });
-        if (marcas.length) { reg.marcas = marcas; reg.conferido = true; n++; }
+        // junta com o que o Ponto Web leu: o portal demora a processar a saída depois da meia-noite
+        if (marcas.length) { reg.marcas = unir(reg.marcas, marcas); reg.conferido = reg.marcas.length % 2 === 0; if (reg.conferido) n++; }
         else if (d < ontem) { if (!reg.marcas.length) delete cfg.dias[d]; else reg.conferido = true; } // dia sem batida (folga/feriado)
       }
       st.erro = ''; st.bloqueadoEm = null; st.lido = Date.now();
@@ -485,4 +493,4 @@ async function ativar(snow, { agora: relogioFn = () => new Date() } = {}) {
   snow.aoFechar(() => { for (const t of timers) clearTimeout(t); });
 }
 
-module.exports = { ativar, _interno: { criarRegras, calcular, juntar, criarCliente, textoHE, PERMITIDAS, PERMITIDAS_PORTAL, lerTabelaPortal, competenciaSelecionada, camposOcultos } };
+module.exports = { ativar, _interno: { criarRegras, calcular, juntar, criarCliente, textoHE, PERMITIDAS, PERMITIDAS_PORTAL, lerTabelaPortal, unir, competenciaSelecionada, camposOcultos } };

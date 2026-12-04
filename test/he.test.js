@@ -200,3 +200,8 @@ test('dia anterior só com a saída depois da meia-noite fica incompleto (sem ba
   assert.equal(d2.incompleto, true); assert.equal(d2.banco, 0); assert.deepEqual(d2.marcasTxt, ['00:17⁺¹']);
   assert.ok(!e.avisos.some((a) => a.dia === '2026-12-02'));
 });
+
+test('unir: batida do Ponto Web que o portal ainda não processou não se perde', () => {
+  assert.deepEqual(I.unir([t('10:02'), 1440 + t('00:17')], [t('10:02'), t('14:54'), t('15:56')]), [t('10:02'), t('14:54'), t('15:56'), 1440 + t('00:17')]);
+  assert.deepEqual(I.unir([t('08:00')], [t('08:01')]), [t('08:00')], 'mesma batida com 1 min de diferença');
+});
