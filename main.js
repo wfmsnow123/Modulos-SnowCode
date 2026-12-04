@@ -1,6 +1,6 @@
 // Módulo "Horas Extras" do SnowCode: lê as marcações do Ponto Web (Humanus) com a credencial do usuário,
 // guarda cada dia e calcula banco/HE pelas regras do manual de RH do Grupo OM (GOM MAN-04B).
-// SOMENTE LEITURA: o cliente só aceita as 4 chamadas da lista PERMITIDAS. Registrar ponto (btMarca) e qualquer
+// SOMENTE LEITURA: o cliente só aceita as chamadas de leitura da lista PERMITIDAS. Registrar ponto (btMarca) e qualquer
 // outra ação do site ficam bloqueadas aqui, de propósito.
 'use strict';
 
@@ -11,6 +11,10 @@ const PERMITIDAS = new Set([
   'GET Login.aspx?out=1',
   'POST Login.aspx?out=1',
   'GET HMenuPrincipal.aspx',
+  'POST HMenuPrincipal.aspx/VerificaConexaoServidor',
+  'POST HMenuPrincipal.aspx/InicializaGMTCliente',
+  'POST HMenuPrincipal.aspx/GetDataHoraServidor',
+  'POST HMenuPrincipal.aspx/VerificaPossuiPIS',
   'POST HMenuPrincipal.aspx/CarregaGradeMarcacoes',
 ]);
 const SESSAO = 'pontoweb';
@@ -160,9 +164,21 @@ function criarCliente(snow, credencial) {
     }
     logado = true;
   }
+  const json = (metodo, corpo) => chamar('POST', `HMenuPrincipal.aspx/${metodo}`, { corpo, tipo: 'application/json; charset=utf-8', xhr: true });
+  // a página do menu faz estas leituras antes da grade; o servidor guarda colaborador e competência na sessão nelas
+  async function preparar() {
+    await json('VerificaConexaoServidor', '{}');
+    const gmt = -new Date().getTimezoneOffset();
+    await json('InicializaGMTCliente', JSON.stringify({ GMT: `${gmt < 0 ? '-' : '+'}${pad(Math.floor(Math.abs(gmt) / 60))}:${pad(Math.abs(gmt) % 60)}` }));
+    await json('GetDataHoraServidor', '');
+    await json('VerificaPossuiPIS', '');
+    preparado = true;
+  }
+  let preparado = false;
   async function marcacoesDeHoje(tentativa = 0) {
-    if (!logado) await entrar();
-    const r = await chamar('POST', 'HMenuPrincipal.aspx/CarregaGradeMarcacoes', { corpo: '{}', tipo: 'application/json; charset=utf-8', xhr: true });
+    if (!logado) { await entrar(); preparado = false; }
+    if (!preparado) await preparar();
+    const r = await json('CarregaGradeMarcacoes', '');
     let j = null;
     try { const o = JSON.parse(r.texto); j = typeof o.d === 'string' ? JSON.parse(o.d) : o.d; } catch { /* sessão caiu: resposta não é JSON */ }
     if (!j || r.status !== 200) {
@@ -170,7 +186,8 @@ function criarCliente(snow, credencial) {
       logado = false;
       return marcacoesDeHoje(1);
     }
-    if (!j.Sucesso) throw new Error(j.Mensagem || 'O Ponto Web respondeu sem sucesso.');
+    if (!j.Sucesso && !tentativa) { logado = false; return marcacoesDeHoje(1); } // sessão sem competência: entra de novo
+    if (!j.Sucesso) throw new Error(String(j.Mensagem || 'O Ponto Web respondeu sem sucesso.').replace(/<br\s*\/?>/gi, ' ').replace(/\s+/g, ' ').trim());
     return (j.Marcacoes || []).filter((x) => !x.Desconsidera).map((x) => {
       const [d, mo, a] = String(x.DataMarcacao).split('/');
       const h = String(x.HoraMarcacao).padStart(4, '0');

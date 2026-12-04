@@ -48,6 +48,7 @@ function pontoWebFalso(chamadas, { usuario = 'wes', senha = 'segredo' } = {}) {
     status, ok: status >= 200 && status < 300, text: async () => corpo,
     headers: { getSetCookie: () => cookies, get: (k) => (k === 'location' ? location || null : k === 'content-type' ? 'text/html' : null), entries: () => [] },
   });
+  let competencia = false;
   return async (url, o) => {
     const u = new URL(url); const rota = `${o.method} ${u.pathname.split('/Forms/')[1]}${u.search}`;
     const ck = o.headers.Cookie || '';
@@ -58,9 +59,14 @@ function pontoWebFalso(chamadas, { usuario = 'wes', senha = 'segredo' } = {}) {
       const ok = ck.includes('ASP.NET_SessionId=s1') && f.get('txUserID') === usuario && f.get('txUserPWD') === senha && f.get('__VIEWSTATE') === 'vs&1';
       return ok ? resp(302, '', { cookies: ['.ASPXAUTH=a1; path=/'], location: '/PONTOWEB/OPUS/Forms/HMenuPrincipal.aspx' }) : resp(200, 'senha inválida');
     }
+    if (rota === 'POST HMenuPrincipal.aspx/VerificaConexaoServidor') return resp(200, '{"d":true}');
+    if (rota === 'POST HMenuPrincipal.aspx/InicializaGMTCliente') return resp(200, JSON.parse(o.body).GMT ? '{"d":null}' : '{}');
+    if (rota === 'POST HMenuPrincipal.aspx/GetDataHoraServidor') return resp(200, '{"d":"02/12/2026 20:53:20"}');
+    if (rota === 'POST HMenuPrincipal.aspx/VerificaPossuiPIS') { competencia = ck.includes('.ASPXAUTH=a1'); return resp(200, JSON.stringify({ d: JSON.stringify({ Sucesso: true, Mensagem: 'Colaborador Localizado' }) })); }
     if (rota === 'GET HMenuPrincipal.aspx') return ck.includes('.ASPXAUTH=a1') ? resp(200, '<html>menu</html>') : resp(302, '', { location: 'Login.aspx?out=1' });
     if (rota === 'POST HMenuPrincipal.aspx/CarregaGradeMarcacoes') {
       if (!ck.includes('.ASPXAUTH=a1')) return resp(200, '<html>login</html>');
+      if (!competencia) return resp(200, JSON.stringify({ d: JSON.stringify({ Sucesso: false, Mensagem: 'Não foi possível buscar suas marcações.<br><br> Competência não identificada' }) }));
       const d = JSON.stringify({ Sucesso: true, Marcacoes: [
         { DataMarcacao: '02/12/2026', HoraMarcacao: '0812', Desconsidera: 0, PendenteAprovGestor: 0 },
         { DataMarcacao: '02/12/2026', HoraMarcacao: '1200', Desconsidera: 0, PendenteAprovGestor: 0 },
