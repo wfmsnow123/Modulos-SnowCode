@@ -26,3 +26,9 @@
 .he-motivo { width: 180px; padding: 3px 8px; }
 .he-solic { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .he-conf { color: var(--ok); font-weight: 600; }
+.he-batidas { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.he-manual { background: none; border: 1px dashed var(--warn); color: var(--warn); border-radius: 4px; padding: 0 4px; font: inherit; cursor: pointer; }
+.he-mais { background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 4px; width: 20px; height: 20px; line-height: 16px; padding: 0; cursor: pointer; }
+.he-mais:hover { color: var(--text); border-color: var(--accent); }
+.he-nova { display: inline-flex; gap: 2px; }
+.he-nova input { width: 64px; padding: 1px 6px; }

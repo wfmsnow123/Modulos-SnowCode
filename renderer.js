@@ -32,10 +32,9 @@ function Avisos() {
       mostrados.add(a.id);
       const acoes = a.tipo === 'entrada'
         ? [{ rotulo: 'Abrir Ponto Web', fn: () => invoke('sistema:abrirExterno', estado.urlPontoWeb) },
-          { rotulo: 'Hoje não trabalho', fn: () => invoke('he:dispensarEntrada') }]
-        : [{ rotulo: 'Copiar horários', fn: () => copiar(a.copiar) },
-          { rotulo: 'Já solicitei', fn: () => invoke('he:marcar', a.dia, { solicitado: true }) },
-          { rotulo: 'Abrir', fn: () => abrirTela(TELA) }];
+          { rotulo: 'Folga hoje', fn: () => invoke('he:dispensarEntrada') }]
+        : [{ rotulo: 'Copiar', fn: () => copiar(a.copiar) },
+          { rotulo: 'Já solicitei', fn: () => invoke('he:marcar', a.dia, { solicitado: true }) }];
       notificar(a.texto, 'aviso', { acoes, fixa: true });
     }
     const hoje = (estado.dias || []).find((d) => d.hoje);
@@ -77,6 +76,22 @@ function Kpi({ rotulo, valor, tom }) {
   return h('div', { className: `cartao he-kpi${tom ? ` he-kpi--${tom}` : ''}` }, h('span', { className: 'dica' }, rotulo), h('strong', null, valor));
 }
 
+// batidas do dia; as informadas à mão ficam marcadas e saem com um clique; "+" informa uma batida esquecida
+function Batidas({ d, setEstado }) {
+  const [hora, setHora] = useState('');
+  const [aberto, setAberto] = useState(false);
+  const chamar = (hhmm, remover) => invoke('he:batida', d.dia, hhmm, remover).then(setEstado, (e) => notificar(limparErro(e), 'erro'));
+  const lista = (d.batidas || []).map((b, i) => (b.manual
+    ? h('button', { key: i, className: 'he-manual', title: 'Informada por você (clique para remover)', onClick: () => chamar(b.txt.replace('⁺¹', ''), true) }, b.txt, '*')
+    : h('span', { key: i, className: 'he-batida' }, b.txt)));
+  return h('span', { className: 'he-batidas' }, lista.length ? lista : '—',
+    aberto
+      ? h('form', { className: 'he-nova', onSubmit: (e) => { e.preventDefault(); if (hora) chamar(hora).then(() => { setHora(''); setAberto(false); }); } },
+        h('input', { autoFocus: true, placeholder: 'HH:MM', value: hora, onChange: (e) => setHora(e.target.value), onKeyDown: (e) => e.key === 'Escape' && setAberto(false) }),
+        h('button', { className: 'btn btn--ghost' }, 'ok'))
+      : h('button', { className: 'he-mais', title: 'Informar batida esquecida (já pedida ao RH)', onClick: () => setAberto(true) }, '+'));
+}
+
 function Dia({ d, setEstado }) {
   const [motivo, setMotivo] = useState(d.motivo);
   useEffect(() => setMotivo(d.motivo), [d.motivo]);
@@ -85,7 +100,7 @@ function Dia({ d, setEstado }) {
   const atrasado = temHE && !d.solicitado && d.prazo < new Date().toISOString().slice(0, 10);
   return h('tr', { className: d.hoje ? 'he-hoje' : '' },
     h('td', null, `${br(d.dia).slice(0, 5)} `, h('span', { className: 'dica' }, diaSemana(d.dia)), d.tipo !== 'util' ? h('span', { className: 'chip he-chip' }, d.tipo) : null),
-    h('td', { className: 'he-marcas' }, d.marcasTxt.join('  ') || '—', d.aberto ? h('span', { className: 'dica' }, ' (aberto)') : null, d.pendente ? h('span', { className: 'badge badge--warn' }, 'pendente') : null, d.conferido ? h('span', { className: 'he-conf', title: 'Conferido no portal (Marcação Ponto)' }, ' ✓') : null),
+    h('td', { className: 'he-marcas' }, h(Batidas, { d, setEstado }), d.aberto ? h('span', { className: 'dica' }, ' (aberto)') : null, d.pendente ? h('span', { className: 'badge badge--warn' }, 'pendente') : null, d.conferido ? h('span', { className: 'he-conf', title: 'Conferido no portal (Marcação Ponto)' }, ' ✓') : null),
     d.incompleto ? h('td', { colSpan: 2 }, h('span', { className: 'badge badge--warn', title: 'Faltam batidas deste dia: o Ponto Web só mostra o dia atual e o módulo não leu o dia inteiro. Confira no portal.' }, 'incompleto')) : h('td', null, hm(d.trabalhado)),
     d.incompleto ? null : h('td', { className: d.banco < 0 ? 'he-neg' : '' }, d.tipo === 'util' || d.banco ? hm(d.banco) : '—'),
     h('td', null, temHE ? h('strong', null, `${hm(d.he50 + d.he100)} ${d.he100 ? '(100%)' : '(50%)'}`) : '—'),

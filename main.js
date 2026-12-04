@@ -354,6 +354,7 @@ async function ativar(snow, { agora: relogioFn = () => new Date() } = {}) {
         hoje: k === hoje, textoHE: r.he50 + r.he100 > 0 ? textoHE(r) : '',
         inicioTxt: r.inicioHE != null ? dataHora(k, r.inicioHE) : '', fimTxt: r.fimHE != null ? dataHora(k, r.fimHE) : '',
         marcasTxt: r.marcas.map((x) => relogio(x) + (x >= 1440 ? '⁺¹' : '')),
+        batidas: r.marcas.map((x) => ({ min: x, txt: relogio(x) + (x >= 1440 ? '⁺¹' : ''), manual: (reg.manuais || []).includes(x) })),
       };
     });
   }
@@ -367,7 +368,7 @@ async function ativar(snow, { agora: relogioFn = () => new Date() } = {}) {
     }
     for (const r of dias(7)) {
       if (r.dia >= hoje || r.solicitado || !(r.he50 + r.he100) || r.prazo < hoje) continue;
-      lista.push({ id: `he:${r.dia}`, tipo: 'he', dia: r.dia, texto: `HE de ${br(r.dia)} sem solicitação: ${r.textoHE}. Prazo: ${br(r.prazo)}.`, copiar: r.textoHE });
+      lista.push({ id: `he:${r.dia}`, tipo: 'he', dia: r.dia, texto: `HE ${br(r.dia).slice(0, 5)}: ${relogio(r.inicioHE)}→${relogio(r.fimHE)} (${hm(r.he50 + r.he100)}). Pedir até ${br(r.prazo).slice(0, 5)}.`, copiar: r.textoHE });
     }
     return lista;
   }
@@ -470,6 +471,26 @@ async function ativar(snow, { agora: relogioFn = () => new Date() } = {}) {
     const reg = (cfg.dias[dia] ||= { marcas: [] });
     if ('solicitado' in campos) reg.solicitado = !!campos.solicitado;
     if ('motivo' in campos) reg.motivo = String(campos.motivo || '').slice(0, 500);
+    await salvar(); avisar(); return estado();
+  });
+  // batida informada à mão (esquecimento já pedido ao RH): entra no cálculo e fica marcada. "HH:MM"; antes das 05:00 = depois da meia-noite
+  await snow.handle('he:batida', async (dia, hora, remover = false) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dia))) throw new Error('dia inválido');
+    const hm = /^(\d{1,2}):(\d{2})$/.exec(String(hora || '').trim());
+    if (!hm || Number(hm[1]) > 23 || Number(hm[2]) > 59) throw new Error('Hora inválida: use HH:MM.');
+    let min = Number(hm[1]) * 60 + Number(hm[2]);
+    if (min < CORTE_MADRUGADA) min += 1440;
+    const reg = (cfg.dias[dia] ||= { marcas: [] });
+    reg.manuais ||= [];
+    if (remover) {
+      reg.manuais = reg.manuais.filter((x) => x !== min);
+      reg.marcas = reg.marcas.filter((x) => x !== min);
+    } else {
+      if (!reg.manuais.includes(min)) reg.manuais.push(min);
+      reg.marcas = unir(reg.marcas, [min]);
+    }
+    reg.manuais.sort((a, b) => a - b);
+    if (!reg.marcas.length && !reg.solicitado && !reg.motivo) delete cfg.dias[dia];
     await salvar(); avisar(); return estado();
   });
   await snow.handle('he:dispensarEntrada', async () => { cfg.dispensados.entrada = agora().hoje; await salvar(); avisar(); return estado(); });

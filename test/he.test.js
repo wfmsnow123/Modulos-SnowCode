@@ -182,6 +182,14 @@ test('módulo num processo real: login com cookie guardado no main, só chamadas
     assert.equal(f.get('__EVENTTARGET'), 'ctl00$MainContent$cbCompetencias');
     assert.ok(![...f.keys()].some((k) => /btn|Imprimir|Editar/i.test(k)), 'postback não aciona botões');
   }
+  const b = await canais.get('he:batida')('2026-12-01', '18:14');
+  const d1 = b.dias.find((d) => d.dia === '2026-12-01');
+  assert.deepEqual(d1.batidas.filter((x) => x.manual).map((x) => x.txt), ['18:14']);
+  const b2 = await canais.get('he:batida')('2026-12-01', '00:20');
+  assert.ok(b2.dias.find((d) => d.dia === '2026-12-01').batidas.some((x) => x.txt === '00:20⁺¹' && x.manual), 'madrugada = depois da meia-noite');
+  const b3 = await canais.get('he:batida')('2026-12-01', '00:20', true);
+  assert.ok(!b3.dias.find((d) => d.dia === '2026-12-01').batidas.some((x) => x.txt.startsWith('00:20')), 'remove');
+  await assert.rejects(canais.get('he:batida')('2026-12-01', '25:00'), /Hora inválida/);
   const m = await canais.get('he:marcar')('2026-12-02', { motivo: 'deploy', solicitado: true });
   assert.equal(m.dias.find((d) => d.dia === '2026-12-02').motivo, 'deploy');
   assert.ok(eventos.some(([c]) => c === 'he:mudou'));
