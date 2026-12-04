@@ -42,6 +42,44 @@ test('juntar: marcação antes das 05:00 fecha o dia anterior; não duplica', ()
   assert.equal(dias['2026-11-26'].pendente, true);
 });
 
+const _h = new Date(); const HOJE_BR = String(_h.getDate()).padStart(2, '0') + '/' + String(_h.getMonth() + 1).padStart(2, '0') + '/' + _h.getFullYear();
+const HOJE_ISO = HOJE_BR.split('/').reverse().join('-');
+const portalTabela = { compets: [], linhas: {} };
+function portalFalso(rota, o, chamadas, senha, resp) {
+  const ck = o.headers.Cookie || '';
+  chamadas.push({ rota: 'PORTAL ' + rota, ck, corpo: o.body });
+  if (rota === 'GET Login.aspx') return resp(200, '<input type="hidden" name="__VIEWSTATE" value="pv" /><input name="csrfToken" type="hidden" id="csrfToken" value="c1" /><div id="divCaptcha" style="display: none; min-width: 300px;">', { cookies: ['ASP.NET_SessionId=p1; path=/'] });
+  if (rota === 'POST Login.aspx') {
+    const f = new URLSearchParams(o.body);
+    if (f.get('txUserPWD') === senha && f.get('csrfToken') === 'c1' && ck.includes('p1')) return resp(302, '', { cookies: ['.ASPXAUTH=pa; path=/'], location: '/PORTAL-PRD/OPUS/Forms/filtrocolabgestor.aspx' });
+    return resp(200, '<div id="divCaptcha" style="display: none;">');
+  }
+  if (rota === 'GET filtrocolabgestor.aspx') return resp(200, '<html>inicio</html>');
+  if (!ck.includes('.ASPXAUTH=pa')) return resp(302, '', { location: 'Login.aspx' });
+  const pagina = (c) => {
+    const opts = portalTabela.compets.map((x) => `<option ${x === c ? 'selected="selected" ' : ''}value="${x}">x</option>`).join('');
+    return `<input type="hidden" name="__VIEWSTATE" value="vs2" /><select name="ctl00$MainContent$cbCompetencias" id="cbCompetencias">${opts}</select>
+      <table id="tblPrincipal"><thead id="tblPrincipalHeader"><tr><th>Data</th><th>Dia</th><th>E</th><th>S</th><th>E1</th><th>S1</th><th>E2</th><th>S2</th><th>J</th></tr></thead>
+      <tbody id="tblPrincipalBody">${(portalTabela.linhas[c] || []).join('')}</tbody></table>`;
+  };
+  if (rota === 'GET HPonto2MarcacoesIndiv.aspx') return resp(200, pagina('202001')); // abre noutra competência
+  if (rota === 'POST HPonto2MarcacoesIndiv.aspx') return resp(200, pagina(new URLSearchParams(o.body).get('ctl00$MainContent$cbCompetencias')));
+  return resp(500, 'rota inesperada');
+}
+
+test('portal: lê a tabela real (E/S/E1...), vira a meia-noite e madrugada vai para o dia anterior', () => {
+  const html = `<thead id="tblPrincipalHeader" class="thead-custom"><tr> <th>Data</th> <th>Dia</th> <th>E</th> <th>S</th> <th>E1</th> <th>S1</th> <th>E2</th> <th>S2</th> <th>E3</th> <th>S3</th> <th>J</th> <th>Editar</th> </tr> </thead> <tbody id="tblPrincipalBody"><tr> <td class='font-weight-bold' style='background-color: RGB(0,255,0); color: black;' >01/11/2026</td> <td>Dom</td> <td></td> <td></td> <td></td> <td></td> <td></td> <td></td> <td></td> <td></td> <td>1</td> <td></td> </tr> <tr> <td class='font-weight-bold' style='color: black;' >03/11/2026</td> <td>Ter</td> <td></td> <td></td> <td style='color: red;' >09:17</td> <td style='color: red;' >12:32</td> <td style='color: red;' >13:29</td> <td style='color: black;' >18:10</td> <td></td> <td></td> <td>2</td> <td></td> </tr>
+  <tr><td>04/11/2026</td><td>Qua</td><td></td><td></td><td>10:00</td><td>12:00</td><td>13:00</td><td>00:30</td><td></td><td></td><td>2</td><td></td></tr>
+  <tr><td>06/11/2026</td><td>Sex</td><td>00:40</td><td></td><td>09:00</td><td>12:00</td><td></td><td></td><td></td><td></td><td>2</td><td></td></tr></tbody>`;
+  const d = I.lerTabelaPortal(html);
+  assert.deepEqual(d['2026-11-01'], []);
+  assert.deepEqual(d['2026-11-03'], [t('09:17'), t('12:32'), t('13:29'), t('18:10')]);
+  assert.deepEqual(d['2026-11-04'], [t('10:00'), t('12:00'), t('13:00'), 1440 + t('00:30')]);
+  assert.deepEqual(d['2026-11-05'], [1440 + t('00:40')]);
+  assert.deepEqual(d['2026-11-06'], [t('09:00'), t('12:00')]);
+  assert.equal(I.competenciaSelecionada('<select name="x" id="cbCompetencias"><option value="202612">12</option><option selected="selected" value="202611">11</option></select>'), '202611');
+});
+
 // Ponto Web falso: exige cookie de sessão e de login, como o real
 function pontoWebFalso(chamadas, { usuario = 'wes', senha = 'segredo' } = {}) {
   const resp = (status, corpo, { cookies = [], location } = {}) => ({
@@ -51,6 +89,7 @@ function pontoWebFalso(chamadas, { usuario = 'wes', senha = 'segredo' } = {}) {
   let competencia = false;
   return async (url, o) => {
     const u = new URL(url); const rota = `${o.method} ${u.pathname.split('/Forms/')[1]}${u.search}`;
+    if (u.pathname.startsWith('/PORTAL-PRD/')) return portalFalso(rota, o, chamadas, senha, resp);
     const ck = o.headers.Cookie || '';
     chamadas.push({ rota, ck });
     if (rota === 'GET Login.aspx?out=1') return resp(200, '<input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="vs&amp;1" /><input type="hidden" name="__EVENTVALIDATION" value="ev" />', { cookies: ['ASP.NET_SessionId=s1; path=/; HttpOnly'] });
@@ -68,9 +107,9 @@ function pontoWebFalso(chamadas, { usuario = 'wes', senha = 'segredo' } = {}) {
       if (!ck.includes('.ASPXAUTH=a1')) return resp(200, '<html>login</html>');
       if (!competencia) return resp(200, JSON.stringify({ d: JSON.stringify({ Sucesso: false, Mensagem: 'Não foi possível buscar suas marcações.<br><br> Competência não identificada' }) }));
       const d = JSON.stringify({ Sucesso: true, Marcacoes: [
-        { DataMarcacao: '02/12/2026', HoraMarcacao: '0812', Desconsidera: 0, PendenteAprovGestor: 0 },
-        { DataMarcacao: '02/12/2026', HoraMarcacao: '1200', Desconsidera: 0, PendenteAprovGestor: 0 },
-        { DataMarcacao: '02/12/2026', HoraMarcacao: '1210', Desconsidera: 1, PendenteAprovGestor: 0 },
+        { DataMarcacao: HOJE_BR, HoraMarcacao: '0812', Desconsidera: 0, PendenteAprovGestor: 0 },
+        { DataMarcacao: HOJE_BR, HoraMarcacao: '1200', Desconsidera: 0, PendenteAprovGestor: 0 },
+        { DataMarcacao: HOJE_BR, HoraMarcacao: '1210', Desconsidera: 1, PendenteAprovGestor: 0 },
       ] });
       return resp(200, JSON.stringify({ d }));
     }
@@ -102,6 +141,12 @@ test('módulo num processo real: login com cookie guardado no main, só chamadas
     aoCanal: (c, fn) => canais.set(c, fn), aoSairCanal: (c) => canais.delete(c),
   });
   tt.after(() => exec.parar(man.id));
+  const hoje = new Date(); const ontem = new Date(hoje); ontem.setDate(hoje.getDate() - 1);
+  const cp6 = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const brD = (d) => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  const isoD = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  portalTabela.compets = [...new Set([cp6(hoje), cp6(ontem), '202001'])];
+  portalTabela.linhas[cp6(ontem)] = [`<tr><td>${brD(ontem)}</td><td>X</td><td></td><td></td><td>08:12</td><td>12:00</td><td>13:30</td><td>20:00</td><td>2</td></tr>`];
   await exec.iniciar(man, RAIZ);
   assert.ok(canais.has('he:estado') && canais.has('he:puxar') && canais.has('he:salvarLogin'));
   assert.equal((await canais.get('he:estado')()).temLogin, false);
@@ -111,17 +156,32 @@ test('módulo num processo real: login com cookie guardado no main, só chamadas
 
   const r = await canais.get('he:salvarLogin')({ usuario: 'wes', senha: 'segredo' });
   assert.equal(r.ok, true, r.estado.erro);
-  const dia = r.estado.dias.find((d) => d.dia === '2026-12-02');
+  const dia = r.estado.dias.find((d) => d.dia === HOJE_ISO);
   assert.deepEqual(dia.marcasTxt, ['08:12', '12:00'], 'marcação desconsiderada fica de fora');
   assert.equal(r.estado.temLogin, true);
   assert.ok(!JSON.stringify(cfg).includes('segredo'), 'senha não vai para a config');
 
   const rotas = new Set(chamadas.map((c) => c.rota));
-  for (const x of rotas) assert.ok(I.PERMITIDAS.has(x), `chamada fora da lista: ${x}`);
+  for (const x of rotas) if (!x.startsWith('PORTAL ')) assert.ok(I.PERMITIDAS.has(x), `chamada fora da lista: ${x}`);
   assert.ok(!chamadas.some((c) => /btMarca|Marcar/i.test(c.rota)));
   const grade = chamadas.filter((c) => c.rota.endsWith('CarregaGradeMarcacoes')).pop();
   assert.match(grade.ck, /ASP\.NET_SessionId=s1/); assert.match(grade.ck, /\.ASPXAUTH=a1/);
 
+  if (new Date().getHours() >= 12) {
+    const dOntem = r.estado.dias.find((d) => d.dia === isoD(ontem));
+    assert.ok(dOntem && dOntem.conferido, 'ontem conferido no portal');
+    assert.deepEqual(dOntem.marcasTxt, ['08:12', '12:00', '13:30', '20:00']);
+  }
+  const portalRotas = chamadas.filter((c) => c.rota.startsWith('PORTAL ')).map((c) => c.rota.slice(7));
+  assert.ok(portalRotas.length, 'portal foi lido');
+  for (const x of portalRotas) assert.ok(I.PERMITIDAS_PORTAL.has(x) || x === 'GET filtrocolabgestor.aspx', `chamada de portal fora da lista: ${x}`);
+  const posts = chamadas.filter((x) => x.rota === 'PORTAL POST HPonto2MarcacoesIndiv.aspx');
+  assert.ok(posts.length, 'trocou de competência');
+  for (const c of posts) {
+    const f = new URLSearchParams(c.corpo);
+    assert.equal(f.get('__EVENTTARGET'), 'ctl00$MainContent$cbCompetencias');
+    assert.ok(![...f.keys()].some((k) => /btn|Imprimir|Editar/i.test(k)), 'postback não aciona botões');
+  }
   const m = await canais.get('he:marcar')('2026-12-02', { motivo: 'deploy', solicitado: true });
   assert.equal(m.dias.find((d) => d.dia === '2026-12-02').motivo, 'deploy');
   assert.ok(eventos.some(([c]) => c === 'he:mudou'));

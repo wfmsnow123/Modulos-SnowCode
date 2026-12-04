@@ -85,7 +85,7 @@ function Dia({ d, setEstado }) {
   const atrasado = temHE && !d.solicitado && d.prazo < new Date().toISOString().slice(0, 10);
   return h('tr', { className: d.hoje ? 'he-hoje' : '' },
     h('td', null, `${br(d.dia).slice(0, 5)} `, h('span', { className: 'dica' }, diaSemana(d.dia)), d.tipo !== 'util' ? h('span', { className: 'chip he-chip' }, d.tipo) : null),
-    h('td', { className: 'he-marcas' }, d.marcasTxt.join('  ') || '—', d.aberto ? h('span', { className: 'dica' }, ' (aberto)') : null, d.pendente ? h('span', { className: 'badge badge--warn' }, 'pendente') : null),
+    h('td', { className: 'he-marcas' }, d.marcasTxt.join('  ') || '—', d.aberto ? h('span', { className: 'dica' }, ' (aberto)') : null, d.pendente ? h('span', { className: 'badge badge--warn' }, 'pendente') : null, d.conferido ? h('span', { className: 'he-conf', title: 'Conferido no portal (Marcação Ponto)' }, ' ✓') : null),
     d.incompleto ? h('td', { colSpan: 2 }, h('span', { className: 'badge badge--warn', title: 'Faltam batidas deste dia: o Ponto Web só mostra o dia atual e o módulo não leu o dia inteiro. Confira no portal.' }, 'incompleto')) : h('td', null, hm(d.trabalhado)),
     d.incompleto ? null : h('td', { className: d.banco < 0 ? 'he-neg' : '' }, d.tipo === 'util' || d.banco ? hm(d.banco) : '—'),
     h('td', null, temHE ? h('strong', null, `${hm(d.he50 + d.he100)} ${d.he100 ? '(100%)' : '(50%)'}`) : '—'),
@@ -133,6 +133,7 @@ function Tela() {
         h('button', { className: 'btn btn--primary', disabled: estado.puxando || !estado.temLogin, onClick: puxar }, ic(estado.puxando ? 'loading codicon-modifier-spin' : 'sync'), ' Puxar'))),
     h('div', { className: 'tela-corpo he-corpo' },
       estado.erro ? h('div', { className: 'cartao he-erro' }, ic('error'), ' ', estado.erro) : null,
+      !estado.erro && estado.erroPortal ? h('div', { className: 'cartao he-erro' }, ic('warning'), ' Portal: ', estado.erroPortal) : null,
       !estado.temLogin ? h(Login, { onSalvo: setEstado }) : null,
       h('div', { className: 'he-kpis' },
         h(Kpi, { rotulo: 'Hoje trabalhado', valor: hoje ? hm(hoje.trabalhado) : '—' }),

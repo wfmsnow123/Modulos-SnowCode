@@ -197,6 +197,124 @@ function criarCliente(snow, credencial) {
   return { marcacoesDeHoje, esquecer: async () => { logado = false; await snow.sessao?.limpar(SESSAO); } };
 }
 
+// ---------- portal (Marcação Ponto do mês: confirma os dias passados) ----------
+const BASE_PORTAL = '/PORTAL-PRD/OPUS/Forms/';
+const PAGINA_MARCACOES = 'HPonto2MarcacoesIndiv.aspx';
+const PERMITIDAS_PORTAL = new Set(['GET Login.aspx', 'POST Login.aspx', `GET ${PAGINA_MARCACOES}`, `POST ${PAGINA_MARCACOES}`]);
+const SESSAO_PORTAL = 'portal';
+const CAMPO_COMPET = 'ctl00$MainContent$cbCompetencias';
+const desescaparHtml = (s) => String(s).replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'");
+
+function camposOcultos(html) {
+  const campos = new URLSearchParams();
+  for (const m of String(html).matchAll(/<input[^>]*type="hidden"[^>]*>/gi)) {
+    const nome = /name="([^"]+)"/.exec(m[0])?.[1];
+    if (nome) campos.set(desescaparHtml(nome), desescaparHtml(/value="([^"]*)"/.exec(m[0])?.[1] || ''));
+  }
+  return campos;
+}
+function competenciaSelecionada(html) {
+  const sel = /<select[^>]*id="cbCompetencias"[^>]*>([\s\S]*?)<\/select>/i.exec(String(html))?.[1] || '';
+  return /<option[^>]*selected[^>]*value="(\d{6})"/i.exec(sel)?.[1] || /<option[^>]*value="(\d{6})"[^>]*selected/i.exec(sel)?.[1] || null;
+}
+// tabela tblPrincipal: Data | Dia | E | S | E1 | S1 ... | S6 | J | Editar  ->  { 'AAAA-MM-DD': [min...] }
+function lerTabelaPortal(html) {
+  const s = String(html);
+  const cab = /<thead[^>]*id="tblPrincipalHeader"[^>]*>([\s\S]*?)<\/thead>/i.exec(s)?.[1] || '';
+  const nomes = [...cab.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/gi)].map((m) => m[1].replace(/<[^>]+>/g, '').trim());
+  const colsHora = nomes.map((n, i) => (/^[ES]\d?$/.test(n) ? i : -1)).filter((i) => i >= 0);
+  const corpo = /<tbody[^>]*id="tblPrincipalBody"[^>]*>([\s\S]*?)<\/tbody>/i.exec(s)?.[1] || '';
+  const dias = {};
+  const por = (dia) => (dias[dia] ||= []);
+  for (const tr of corpo.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const tds = [...tr[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => m[1].replace(/<[^>]+>/g, '').trim());
+    const data = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(tds[0] || '');
+    if (!data) continue;
+    const dia = `${data[3]}-${data[2]}-${data[1]}`;
+    let ant = -1; const marcas = [];
+    for (const i of colsHora) {
+      const h = /(\d{1,2}):(\d{2})/.exec(tds[i] || '');
+      if (!h) continue;
+      let min = Number(h[1]) * 60 + Number(h[2]);
+      if (min < ant) min += 1440; // virou a meia-noite dentro da mesma jornada
+      ant = min; marcas.push(min);
+    }
+    por(dia);
+    // batida de madrugada no começo da linha fecha a jornada do dia anterior
+    while (marcas.length && marcas[0] < CORTE_MADRUGADA) por(somaDias(dia, -1)).push(marcas.shift() + 1440);
+    por(dia).push(...marcas);
+  }
+  for (const k of Object.keys(dias)) dias[k] = [...new Set(dias[k])].sort((a, b) => a - b);
+  return dias;
+}
+
+function criarPortal(snow, credencial) {
+  let logado = false;
+  const relativo = (u) => {
+    let p; try { p = new URL(u, ORIGEM + BASE_PORTAL); } catch { return null; }
+    if (p.origin !== ORIGEM || !p.pathname.startsWith(BASE_PORTAL)) return null;
+    return p.pathname.slice(BASE_PORTAL.length) + p.search;
+  };
+  // redirecionamentos do próprio portal são seguidos só com GET (leitura)
+  async function chamar(metodo, rel, { corpo } = {}, saltos = 0) {
+    if (!saltos && !PERMITIDAS_PORTAL.has(`${metodo} ${rel}`)) throw new Error(`Chamada bloqueada pelo módulo (somente leitura): ${metodo} ${rel}`);
+    if (metodo !== 'GET' && saltos) throw new Error('Redirecionamento inesperado do portal.');
+    const cabecalhos = { 'User-Agent': 'Mozilla/5.0 SnowCode' };
+    if (corpo) cabecalhos['Content-Type'] = 'application/x-www-form-urlencoded';
+    const r = await snow.fetch(ORIGEM + BASE_PORTAL + rel, { metodo, cabecalhos, corpo, sessao: SESSAO_PORTAL, timeoutMs: 30000 });
+    if (r.redirecionamento !== undefined) {
+      const destino = relativo(r.redirecionamento || '');
+      if (!destino || saltos > 5) throw new Error('Redirecionamento inesperado do portal.');
+      return chamar('GET', destino, {}, saltos + 1);
+    }
+    return { status: r.status, texto: r.corpo || '', destino: rel };
+  }
+  async function entrar() {
+    const { usuario, senha } = await credencial();
+    if (!usuario || !senha) throw Object.assign(new Error('Login não configurado.'), { semLogin: true });
+    await snow.sessao.limpar(SESSAO_PORTAL);
+    logado = false;
+    const tela = await chamar('GET', 'Login.aspx');
+    const campos = camposOcultos(tela.texto);
+    campos.set('txUserID', usuario); campos.set('txUserPWD', senha); campos.set('txCpt', ''); campos.set('btnAcessar', 'Acessar');
+    const r = await chamar('POST', 'Login.aspx', { corpo: campos.toString() });
+    if (/^Login\.aspx/i.test(r.destino) || r.status !== 200) {
+      const captcha = /id="divCaptcha"[^>]*style="(?![^"]*display:\s*none)/i.test(r.texto);
+      throw Object.assign(new Error(captcha
+        ? 'O portal pediu captcha. Entre uma vez pelo navegador e depois clique em Puxar.'
+        : 'O portal recusou o login (o do Ponto Web funcionou?). O módulo não tenta de novo sozinho hoje.'), { loginRecusado: true });
+    }
+    logado = true;
+  }
+  async function pagina(compet, tentativa = 0) {
+    if (!logado) await entrar();
+    let r = await chamar('GET', PAGINA_MARCACOES);
+    if (/^Login\.aspx/i.test(r.destino) || !/tblPrincipal/.test(r.texto)) {
+      if (tentativa) throw new Error('O portal não mostrou a tabela de marcações.');
+      logado = false; return pagina(compet, 1);
+    }
+    if (competenciaSelecionada(r.texto) !== compet) {
+      if (!new RegExp(`<option[^>]*value="${compet}"`).test(r.texto)) return null; // competência ainda não aberta
+      const campos = camposOcultos(r.texto);
+      campos.set('__EVENTTARGET', CAMPO_COMPET); campos.set('__EVENTARGUMENT', ''); campos.set(CAMPO_COMPET, compet);
+      r = await chamar('POST', PAGINA_MARCACOES, { corpo: campos.toString() });
+      if (competenciaSelecionada(r.texto) !== compet) throw new Error(`O portal não trocou para a competência ${compet.slice(4)}/${compet.slice(0, 4)}.`);
+    }
+    return lerTabelaPortal(r.texto);
+  }
+  // { dia: [min] } das competências pedidas (AAAAMM)
+  async function marcacoes(competencias) {
+    const tudo = {};
+    for (const c of competencias) {
+      const d = await pagina(c);
+      if (!d) continue;
+      for (const [k, v] of Object.entries(d)) tudo[k] = [...new Set([...(tudo[k] || []), ...v])].sort((a, b) => a - b);
+    }
+    return tudo;
+  }
+  return { marcacoes, esquecer: async () => { logado = false; await snow.sessao?.limpar(SESSAO_PORTAL); } };
+}
+
 // ---------- módulo ----------
 async function ativar(snow, { agora: relogioFn = () => new Date() } = {}) {
   let cfg = { dias: {}, dispensados: {}, feriadosExtras: [], urlSolicitacao: '', ultimaLeitura: null, ...((await snow.config.get('dados')) || {}) };
@@ -204,6 +322,7 @@ async function ativar(snow, { agora: relogioFn = () => new Date() } = {}) {
   const regras = criarRegras(() => cfg.feriadosExtras);
   const credencial = async () => ({ usuario: await snow.credencial('he.usuario'), senha: await snow.credencial('he.senha') });
   const cliente = criarCliente(snow, credencial);
+  const portal = criarPortal(snow, credencial);
   let ultimoErro = '';
   let puxando = null;
   let temLogin = false;
@@ -223,6 +342,7 @@ async function ativar(snow, { agora: relogioFn = () => new Date() } = {}) {
       if (incompleto) Object.assign(r, { banco: 0, he50: 0, he100: 0, inicioHE: null, fimHE: null, aberto: false });
       return {
         incompleto,
+        conferido: !!reg.conferido,
         ...r, solicitado: !!reg.solicitado, motivo: reg.motivo || '', pendente: !!reg.pendente, prazo: regras.proximoUtil(k),
         hoje: k === hoje, textoHE: r.he50 + r.he100 > 0 ? textoHE(r) : '',
         inicioTxt: r.inicioHE != null ? dataHora(k, r.inicioHE) : '', fimTxt: r.fimHE != null ? dataHora(k, r.fimHE) : '',
@@ -247,9 +367,50 @@ async function ativar(snow, { agora: relogioFn = () => new Date() } = {}) {
 
   const estado = () => ({
     dias: dias(), avisos: avisos(), temLogin, erro: ultimoErro, puxando: !!puxando, ultimaLeitura: cfg.ultimaLeitura,
-    feriadosExtras: cfg.feriadosExtras, urlSolicitacao: cfg.urlSolicitacao, urlPontoWeb: URL_PONTO_WEB, hoje: agora().hoje,
+    erroPortal: cfg.portal?.erro || '', feriadosExtras: cfg.feriadosExtras, urlSolicitacao: cfg.urlSolicitacao, urlPontoWeb: URL_PONTO_WEB, hoje: agora().hoje,
   });
   const avisar = () => snow.enviar('he:mudou', estado()).catch(() => {});
+
+  // dias passados ainda não conferidos no portal (o dia anterior aparece lá por volta do meio-dia)
+  function diasAConferir() {
+    const { hoje, h } = agora();
+    const ontem = somaDias(hoje, -1);
+    const lista = [];
+    for (let i = 1; i <= 7; i++) {
+      const d = somaDias(hoje, -i);
+      if (d === ontem && h < 12) continue;
+      if (cfg.dias[d]?.conferido) continue;
+      if (regras.ehUtil(d) || cfg.dias[d]?.marcas?.length) lista.push(d);
+    }
+    return lista;
+  }
+  async function conferirPortal(manual) {
+    const pendentes = diasAConferir();
+    if (!pendentes.length) return 0;
+    const st = (cfg.portal ||= {});
+    const { hoje } = agora();
+    if (!manual && (st.bloqueadoEm === hoje || (st.tentativa && Date.now() - st.tentativa < 2 * 3600 * 1000))) return 0;
+    st.tentativa = Date.now();
+    try {
+      const lidos = await portal.marcacoes([...new Set(pendentes.map((d) => d.slice(0, 4) + d.slice(5, 7)))]);
+      const { hoje: h2 } = agora(); const ontem = somaDias(h2, -1);
+      let n = 0;
+      for (const d of pendentes) {
+        const marcas = lidos[d];
+        if (!marcas) continue;
+        const reg = (cfg.dias[d] ||= { marcas: [] });
+        if (marcas.length) { reg.marcas = marcas; reg.conferido = true; n++; }
+        else if (d < ontem) { if (!reg.marcas.length) delete cfg.dias[d]; else reg.conferido = true; } // dia sem batida (folga/feriado)
+      }
+      st.erro = ''; st.bloqueadoEm = null; st.lido = Date.now();
+      return n;
+    } catch (e) {
+      st.erro = String(e?.message || e);
+      if (e?.loginRecusado) st.bloqueadoEm = hoje;
+      await snow.log(`portal: ${st.erro}`);
+      return 0;
+    }
+  }
 
   async function puxar(motivo) {
     if (puxando) return puxando;
@@ -261,7 +422,9 @@ async function ativar(snow, { agora: relogioFn = () => new Date() } = {}) {
         cfg.ultimaLeitura = Date.now();
         await salvar();
         ultimoErro = '';
-        await snow.log(`${motivo}: ${lista.length} marcação(ões) de hoje lidas.`);
+        const conferidos = await conferirPortal(motivo === 'manual' || motivo === 'login');
+        await salvar();
+        await snow.log(`${motivo}: ${lista.length} marcação(ões) de hoje lidas; ${conferidos} dia(s) conferido(s) no portal.`);
         return true;
       } catch (e) {
         ultimoErro = String(e?.message || e);
@@ -284,7 +447,8 @@ async function ativar(snow, { agora: relogioFn = () => new Date() } = {}) {
     const meta = { hosts: ['humanus.crsistemas.net.br'] };
     await snow.salvarCredencial('he.usuario', usuario, { ...meta, titulo: 'Ponto Web: usuário' });
     await snow.salvarCredencial('he.senha', senha, { ...meta, titulo: 'Ponto Web: senha' });
-    await cliente.esquecer();
+    await cliente.esquecer(); await portal.esquecer();
+    if (cfg.portal) cfg.portal.bloqueadoEm = null;
     await atualizarTemLogin();
     const ok = await puxar('login');
     return { ok, estado: estado() };
@@ -321,4 +485,4 @@ async function ativar(snow, { agora: relogioFn = () => new Date() } = {}) {
   snow.aoFechar(() => { for (const t of timers) clearTimeout(t); });
 }
 
-module.exports = { ativar, _interno: { criarRegras, calcular, juntar, criarCliente, textoHE, PERMITIDAS } };
+module.exports = { ativar, _interno: { criarRegras, calcular, juntar, criarCliente, textoHE, PERMITIDAS, PERMITIDAS_PORTAL, lerTabelaPortal, competenciaSelecionada, camposOcultos } };

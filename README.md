@@ -6,6 +6,7 @@ Este módulo lê as marcações do **Ponto Web (Humanus)** com o seu login. Ele 
 
 ## O que faz
 
+- **Confere os dias passados no portal** (Marcação Ponto, mesmo login): o dia anterior aparece lá por volta do meio-dia e substitui o que foi lido no Ponto Web. Dia conferido ganha um ✓.
 - **Lê as marcações** ao abrir o SnowCode, às 12h, às 18h e quando você clica em **Puxar**. O Ponto Web mostra só o dia de hoje, por isso o módulo guarda cada leitura. Uma marcação antes das 05:00 fecha o dia anterior.
 - **Calcula cada dia:**
   - A jornada é de 8h48, ou 9h36 no dia útil depois de um feriado.
