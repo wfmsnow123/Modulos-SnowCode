@@ -1,0 +1,330 @@
+{
+  "criar_fase": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "projeto": {
+        "type": "string"
+      },
+      "titulo": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      },
+      "inicio": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "fim": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "descricao": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 10000
+      },
+      "status": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "Backlog",
+              "Aguardando início",
+              "Em planejamento",
+              "Em desenvolvimento",
+              "Aguardando Validação",
+              "Pendente",
+              "Finalizado",
+              "Rejeitado"
+            ]
+          },
+          {
+            "type": "string",
+            "const": ""
+          }
+        ]
+      },
+      "impacto": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "1-Baixo",
+              "2-Médio",
+              "3-Alto",
+              "4-Muito Alto"
+            ]
+          },
+          {
+            "type": "string",
+            "const": ""
+          }
+        ]
+      },
+      "responsaveis": {
+        "maxItems": 50,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^.{0,200}$"
+        }
+      },
+      "envolvidos": {
+        "maxItems": 50,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^.{0,200}$"
+        }
+      },
+      "inicioPlanejado": {
+        "type": "string",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$"
+      },
+      "fimPlanejado": {
+        "type": "string",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$"
+      }
+    },
+    "required": [
+      "projeto",
+      "titulo",
+      "inicio",
+      "fim",
+      "descricao"
+    ],
+    "additionalProperties": false
+  },
+  "comentar": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "texto": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 5000
+      }
+    },
+    "required": [
+      "texto"
+    ],
+    "additionalProperties": false
+  },
+  "atualizar_fase": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "versao": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+      },
+      "titulo": {
+        "type": "string",
+        "maxLength": 500
+      },
+      "status": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "Backlog",
+              "Aguardando início",
+              "Em planejamento",
+              "Em desenvolvimento",
+              "Aguardando Validação",
+              "Pendente",
+              "Finalizado",
+              "Rejeitado"
+            ]
+          },
+          {
+            "type": "string",
+            "const": ""
+          }
+        ]
+      },
+      "impacto": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "1-Baixo",
+              "2-Médio",
+              "3-Alto",
+              "4-Muito Alto"
+            ]
+          },
+          {
+            "type": "string",
+            "const": ""
+          }
+        ]
+      },
+      "responsaveis": {
+        "maxItems": 50,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^.{0,200}$"
+        }
+      },
+      "envolvidos": {
+        "maxItems": 50,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^.{0,200}$"
+        }
+      },
+      "inicio": {
+        "type": "string",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$"
+      },
+      "fim": {
+        "type": "string",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$"
+      },
+      "inicioPlanejado": {
+        "type": "string",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$"
+      },
+      "fimPlanejado": {
+        "type": "string",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$"
+      },
+      "descricao": {
+        "type": "string",
+        "maxLength": 10000
+      },
+      "dependeDe": {
+        "maxItems": 50,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 20
+        }
+      }
+    },
+    "required": [
+      "versao"
+    ],
+    "additionalProperties": false
+  },
+  "atualizar_projeto": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "versao": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+      },
+      "empresa": {
+        "type": "string",
+        "enum": [
+          "Grupo OM",
+          "OpusMultipla",
+          "HouseCricket",
+          "Senso",
+          "BrainBox",
+          "TailorMedia",
+          "D'OM"
+        ]
+      },
+      "nome": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      },
+      "objetivo": {
+        "type": "string",
+        "maxLength": 500
+      },
+      "descricao": {
+        "type": "string",
+        "maxLength": 5000
+      },
+      "equipes": {
+        "maxItems": 2,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "Equipe de Projetos",
+            "Equipe de Infraestrutura"
+          ]
+        }
+      },
+      "statusManual": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "Pausado",
+              "Cancelado",
+              "Em revisão"
+            ]
+          },
+          {
+            "type": "string",
+            "const": ""
+          }
+        ]
+      },
+      "wsjfValor": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "wsjfUrgencia": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "wsjfRisco": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "wsjfEsforco": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "versao"
+    ],
+    "additionalProperties": false
+  }
+}

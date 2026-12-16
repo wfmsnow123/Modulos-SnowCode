@@ -1,0 +1,10 @@
+.tas-painel { height:100%; overflow:auto; padding:20px clamp(16px,4vw,64px); box-sizing:border-box; line-height:1.55 }
+.tas-painel section { margin:24px 0 }
+.tas-painel article { padding:12px 0; border-top:1px solid color-mix(in srgb,currentColor 18%,transparent); overflow-wrap:anywhere }
+.tas-painel header,.tas-metricas,.tas-painel form { display:flex; align-items:center; flex-wrap:wrap; gap:6px 16px }
+.tas-painel header b { flex:1 }
+.tas-painel select,.tas-painel input { max-width:100%; padding:7px; border-radius:5px }
+.tas-painel strong,.tas-painel [role=alert] { color:var(--aviso,#dc8735) }
+.tas-painel pre { white-space:pre-wrap; padding:12px; background:color-mix(in srgb,currentColor 6%,transparent) }
+.tas-painel progress { width:100px; accent-color:var(--acento,#369a93) }
+.tas-painel .btn + .btn { margin-left:8px }
