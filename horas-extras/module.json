@@ -1,0 +1,35 @@
+{
+  "id": "horas-extras",
+  "titulo": "Horas Extras (Ponto Web)",
+  "versao": "1.2.1",
+  "autores": [
+    "Wesley Macena"
+  ],
+  "descricao": "Lê as marcações do Ponto Web (Humanus) com o seu login, guarda cada dia e calcula banco e HE pelas regras do RH do Grupo OM. Avisa quando a entrada não foi batida e quando há HE a solicitar. Somente leitura: nunca registra ponto.",
+  "url": "https://gitlab.com/snowd-group/snowcode-modulos/horas-extras",
+  "compatibilidade": {
+    "minimo": "1.7.0",
+    "verificado": "1.7.0",
+    "maximo": "1"
+  },
+  "manifest": "https://gitlab.com/api/v4/projects/89846470/packages/generic/horas-extras/latest/module.json",
+  "download": "https://gitlab.com/api/v4/projects/89846470/packages/generic/horas-extras/1.2.1/horas-extras-1.2.1.zip",
+  "sha256": "17cd59ebc407c5f6aa87a4a959fee5111238c6f62069ac38684aa5d8b1807f38",
+  "permissoes": [
+    "rede:humanus.crsistemas.net.br",
+    "credenciais:he.*",
+    "ipc:he",
+    "telas"
+  ],
+  "dependencias": [],
+  "main": "main.js",
+  "renderer": "renderer.js",
+  "estilos": "renderer.css",
+  "telas": [
+    {
+      "id": "horas-extras",
+      "nome": "Horas Extras",
+      "icone": "watch"
+    }
+  ]
+}
