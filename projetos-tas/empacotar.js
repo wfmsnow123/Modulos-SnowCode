@@ -12,9 +12,10 @@ function empacotar() {
   const arqMan = path.join(RAIZ, 'module.json');
   const man = JSON.parse(fs.readFileSync(arqMan, 'utf8'));
   const nome = `${man.id}-${man.versao}.zip`;
-  const base = man.url;
-  man.manifest = base + "/releases/latest/download/module.json";
-  man.download = base + "/releases/download/v" + man.versao + "/" + nome;
+  const base = 'https://github.com/wfmsnow123/Modulos-SnowCode';
+  man.url = `${base}/tree/main/${man.id}`;
+  man.manifest = `${base}/releases/download/${man.id}/module.json`;
+  man.download = `${base}/releases/download/${man.id}-v${man.versao}/${nome}`;
   const entradas = {};
   for (const f of ARQUIVOS) {
     const p = path.join(RAIZ, f);

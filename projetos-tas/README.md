@@ -16,4 +16,4 @@ Listas aceitam adicionar, remover e substituir. Também há criar_fase, comentar
 
 Com Node.js e `SNOWCODE_DIR` apontando para o clone do SnowCode com dependências instaladas, rode `node --test` e `node empacotar.js`. Também é possível instalar `fflate@0.8.3` localmente para empacotar. O teste de integração usa o clone e rede simulada.
 
-Para publicar, substitua `GITHUB_OWNER/REPO` em `module.json` (campo `url`), empacote novamente e anexe os dois arquivos de `dist/` à release `v1.0.0`. Em **Módulos**, instale pela URL HTTPS indicada em `manifest`, confira as permissões e ative. O pacote local usa URLs provisórias.
+Para publicar uma versão nova, aumente `versao` no `module.json` e rode `node publicar.js` (ou `node ../ferramentas/publicar.js`). O comando cria a release fixa e atualiza o manifesto móvel. Use `--simular` para apenas conferir os comandos. Em **Módulos**, cole `https://github.com/wfmsnow123/Modulos-SnowCode/releases/download/projetos-tas/module.json`. Como o repositório é privado, o cofre precisa de um token GitHub para o host `api.github.com` com **Contents: Read**.

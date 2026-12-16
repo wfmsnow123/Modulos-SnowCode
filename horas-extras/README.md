@@ -24,11 +24,11 @@ O login fica no cofre do SnowCode (`he.usuario` e `he.senha`). Os cookies da ses
 ```sh
 node --test --test-force-exit test/he.test.js # regras + execução real contra um Ponto Web simulado (usa ../SnowCode)
 node empacotar.js             # só gera dist/horas-extras-<versao>.zip e o sha256 no module.json
-node publicar.js              # empacota e publica no Package Registry do GitLab (glab logado); --simular só mostra
+node publicar.js              # empacota e publica nas GitHub Releases (gh logado); --simular só mostra
 ```
 
 Para publicar uma versão nova, suba `versao` no `module.json` e rode `node publicar.js`.
 
-**Instalar:** em SnowCode → Módulos, cole `https://gitlab.com/api/v4/projects/89846470/packages/generic/horas-extras/latest/module.json`. O projeto é privado, então o cofre do SnowCode precisa de um token do GitLab (escopo `read_api`) com `gitlab.com` em "Hosts permitidos".
+**Instalar:** em SnowCode → Módulos, cole `https://github.com/wfmsnow123/Modulos-SnowCode/releases/download/horas-extras/module.json`. Como o repositório é privado, cadastre no cofre um token GitHub com o host `api.github.com` e a permissão **Contents: Read**.
 
-**Novo módulo:** crie um projeto no grupo `snowd-group/snowcode-modulos`, copie `empacotar.js` e `publicar.js` e aponte `manifest` para `https://gitlab.com/api/v4/projects/<id>/packages/generic/<id-do-modulo>/latest/module.json`.
+Para publicar uma versão nova, aumente `versao` no `module.json` e execute `node publicar.js`. Use `--simular` para conferir os comandos de release sem executá-los.

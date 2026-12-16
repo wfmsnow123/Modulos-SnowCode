@@ -6,14 +6,14 @@
     "Snow"
   ],
   "descricao": "Projetos, fases e revisão de propostas do TAS.",
-  "url": "https://github.com/GITHUB_OWNER/REPO",
+  "url": "https://github.com/wfmsnow123/Modulos-SnowCode/tree/main/projetos-tas",
   "compatibilidade": {
     "minimo": "1.7.0",
     "verificado": "1.7.0",
     "maximo": "1"
   },
-  "manifest": "https://github.com/GITHUB_OWNER/REPO/releases/latest/download/module.json",
-  "download": "https://github.com/GITHUB_OWNER/REPO/releases/download/v1.0.0/projetos-tas-1.0.0.zip",
+  "manifest": "https://github.com/wfmsnow123/Modulos-SnowCode/releases/download/projetos-tas/module.json",
+  "download": "https://github.com/wfmsnow123/Modulos-SnowCode/releases/download/projetos-tas-v1.0.0/projetos-tas-1.0.0.zip",
   "permissoes": [
     "rede:projetostas.grupoom.com.br",
     "credenciais:tas.*",
@@ -34,5 +34,5 @@
       "icone": "checklist"
     }
   ],
-  "sha256": "9b6a3e440bdbc7bbc19e208495b4aff51ba529f5a66f539d6a6c08b48c27db96"
+  "sha256": "66cac02374f3a827bf639ffe2c47c87d3f8d1e74c187bf90b674fc34e9a540a5"
 }

@@ -1,6 +1,6 @@
 'use strict';
 // Regras de HE/banco e execução real do módulo num processo do SnowCode contra um Ponto Web simulado.
-// SNOWCODE_DIR aponta para o repositório do SnowCode (padrão: ../SnowCode ao lado deste).
+// SNOWCODE_DIR aponta para o repositório do SnowCode (padrão: ../../SnowCode a partir do módulo).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -8,7 +8,7 @@ const path = require('path');
 const cp = require('child_process');
 
 const RAIZ = path.join(__dirname, '..');
-const SNOW = process.env.SNOWCODE_DIR || path.join(RAIZ, '..', 'SnowCode');
+const SNOW = process.env.SNOWCODE_DIR || path.join(RAIZ, '..', '..', 'SnowCode');
 const { _interno: I } = require('../main.js');
 const man = JSON.parse(fs.readFileSync(path.join(RAIZ, 'module.json'), 'utf8'));
 const t = (s) => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
