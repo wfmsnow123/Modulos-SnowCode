@@ -8,3 +8,10 @@
 .tas-painel pre { white-space:pre-wrap; padding:12px; background:color-mix(in srgb,currentColor 6%,transparent) }
 .tas-painel progress { width:100px; accent-color:var(--acento,#369a93) }
 .tas-painel .btn + .btn { margin-left:8px }
+.tas-conectar { max-width:640px; margin:16px 0; padding:16px 20px; border:1px solid color-mix(in srgb,currentColor 18%,transparent); border-radius:8px }
+.tas-conectar h3 { margin:0 0 8px }
+.tas-conectar ol { margin:0 0 12px; padding-left:20px }
+.tas-conectar a { color:var(--accent-text,#4fc3b8) }
+.tas-painel .tas-linha { display:flex; flex-wrap:wrap; gap:8px }
+.tas-linha input { flex:1 1 240px; min-width:0 }
+.tas-painel .tas-linha .btn + .btn { margin-left:0 }

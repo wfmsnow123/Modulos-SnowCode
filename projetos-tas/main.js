@@ -8,6 +8,7 @@ const permissoes = { criar_fase: 'fase.criar', atualizar_fase: 'fase.editar',
 const prj = /^PRJ-\d+$/, fase = /^F-\d+$/;
 const aberta = f => !['Finalizado', 'Rejeitado'].includes(f.status);
 const objeto = x => x && typeof x === 'object' && !Array.isArray(x);
+const SEM_TOKEN = 'Conecte com o seu token pessoal do TAS.';
 function exigir(ok, mensagem) { if (!ok) throw new Error(mensagem); }
 
 // Subconjunto de JSON Schema usado pelos quatro corpos do OpenAPI.
@@ -68,7 +69,7 @@ async function ativar(snow) {
   };
   async function api(rota, metodo = 'GET', corpo, fresco = false, dono) {
     const token = await snow.credencial('tas.token');
-    exigir(token, 'Configure tas.token no cofre e desbloqueie-o.');
+    exigir(token, SEM_TOKEN);
     const chave = createHash('sha256').update(token).digest('hex');
     if (assinatura !== chave) { cache.clear(); assinatura = chave; }
     exigir(!dono || dono === chave, 'Credencial alterada. Revise a proposta com a conta original.');
@@ -274,6 +275,26 @@ async function ativar(snow) {
       return { ...st, detalhe, projetos, total: lista.length, fila: fila.filter(i => i.origem === cwd)
         .map(i => ({ ...publico(i), habilitado: i.codigo === codigo && permitido(i, st.capabilities) && i.dono === assinatura })) };
     },
+    // Token colado na tela do modulo: so vai para o cofre (API e Tokens) depois que o TAS o aceita.
+    conectar: exclusivo(async (valor) => {
+      const token = String(valor || '').trim();
+      exigir(/^dpj_\S{8,}$/.test(token), 'O token pessoal do TAS começa com dpj_. Confira se copiou inteiro.');
+      let r;
+      try { r = await snow.fetch('https://' + host + '/api/v1/eu', { metodo: 'GET', timeoutMs: 15000, cabecalhos: { Authorization: 'Bearer ' + token } }); }
+      catch { throw new Error('Não consegui falar com o TAS. Confira a rede (ou a VPN) e tente de novo.'); }
+      exigir(![401, 403].includes(r.status), 'O TAS recusou este token: ele pode estar errado, vencido ou revogado.');
+      exigir(r.ok, 'O TAS respondeu HTTP ' + r.status + '. Tente de novo em instantes.');
+      await snow.salvarCredencial('tas.token', token, { titulo: 'Projetos TAS', hosts: [host] });
+      cache.clear(); assinatura = '';
+      await avisar();
+      return { ok: true };
+    }),
+    desconectar: exclusivo(async () => {
+      await snow.apagarCredencial('tas.token');
+      cache.clear(); assinatura = '';
+      await avisar();
+      return { ok: true };
+    }),
     decidir
   };
   for (const [nome, fn] of Object.entries(canais)) await snow.handle('tas:' + nome, fn);

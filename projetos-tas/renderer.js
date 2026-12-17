@@ -10,11 +10,34 @@ function resumo(p) {
     p.fasesFinalizadas + '/' + p.totalFases + ' fases', 'WSJF ' + (p.wsjf?.score ?? '—'),
     p.atrasado && h('strong', null, 'Atrasado'));
 }
+// Primeiro acesso (ou token vencido): o token e colado aqui e o modulo o guarda em API e Tokens.
+function Conectar({ conectado, erro, aoConectar, aoCancelar }) {
+  const [token, digitar] = useState(''), [falha, falhar] = useState(''), [ocupado, ocupar] = useState(false);
+  const semToken = /token pessoal/.test(erro || '');
+  async function enviar(e) {
+    e.preventDefault(); ocupar(true); falhar('');
+    try { await invoke('tas:conectar', token); digitar(''); aoConectar(); }
+    catch (x) { falhar(limparErro(x)); }
+    finally { ocupar(false); }
+  }
+  return h('form', { className: 'tas-conectar', onSubmit: enviar },
+    h('h3', null, conectado ? 'Trocar o token do TAS' : 'Conectar ao TAS'),
+    !conectado && erro && !semToken && h('p', { role: 'alert' }, 'O token salvo não funcionou: ' + erro),
+    h('ol', null,
+      h('li', null, 'Abra o ', h('a', { href: 'https://projetostas.grupoom.com.br', target: '_blank', rel: 'noreferrer' }, 'Projetos TAS'), ' e gere um token pessoal (começa com dpj_).'),
+      h('li', null, 'Cole abaixo. O SnowCode confere com o TAS e guarda em API e Tokens, cifrado. As IAs não recebem o valor.')),
+    h('div', { className: 'tas-linha' },
+      h('input', { type: 'password', autoComplete: 'off', 'aria-label': 'Token pessoal do TAS', placeholder: 'dpj_…', value: token, onChange: e => digitar(e.target.value), autoFocus: true }),
+      h('button', { className: 'btn btn--primary', disabled: ocupado || !token.trim() }, ocupado ? 'Conferindo…' : 'Conectar'),
+      aoCancelar && h('button', { type: 'button', className: 'btn', onClick: aoCancelar }, 'Cancelar')),
+    falha && h('p', { role: 'alert' }, falha));
+}
 function Tela() {
   const [locais, setLocais] = useState([]), [cwd, local] = useState('');
   const [busca, digitar] = useState(''), [q, buscar] = useState(''), [pag, pagina] = useState(0);
   const [dados, mostrar] = useState(null), [erro, falhou] = useState('');
   const [ocupado, ocupar] = useState(false), [versao, mudar] = useState(0);
+  const [trocando, trocar] = useState(false);
   const forcar = useRef(false);
   useEffect(() => {
     invoke('tas:locais').then(xs => setLocais(xs.filter(x => x.caminho))).catch(e => falhou(limparErro(e)));
@@ -57,9 +80,10 @@ function Tela() {
   return h('div', { className: 'tas-painel' },
     h('header', null, h('h2', null, 'Projetos TAS'),
       botao('Atualizar', () => { forcar.current = true; mudar(v => v + 1); }),
+      dados?.conectado && !trocando && botao('Trocar token', () => trocar(true)),
       ocupado && h('span', { role: 'status' }, 'Consultando…')),
     erro && h('p', { role: 'alert' }, erro),
-    dados && !dados.conectado && h('p', null, 'Em API e Tokens, cadastre o token com a etiqueta tas.token e clique em Atualizar.'),
+    dados && (!dados.conectado || trocando) && h(Conectar, { conectado: dados.conectado, erro: dados.conectado ? '' : dados.erro, aoConectar: () => { trocar(false); forcar.current = true; mudar(v => v + 1); }, aoCancelar: dados.conectado && (() => trocar(false)) }),
     h('label', null, 'Projeto local ', h('select', { value: cwd, disabled: ocupado, onChange: e => {
       mostrar(null); local(e.target.value);
     } }, h('option', { value: '' }, 'Escolha a pasta para vincular'),

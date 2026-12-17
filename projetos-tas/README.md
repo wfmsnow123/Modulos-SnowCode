@@ -1,6 +1,6 @@
 # Projetos TAS
 
-No SnowCode, abra **API e Tokens** e cadastre o token pessoal `dpj_…` com a etiqueta exata `tas.token` e o host `projetostas.grupoom.com.br`. Deixe o acesso direto das IAs e a exportação para o ambiente desativados. O módulo consulta o cofre apenas no processo principal. A fila em `snow.config` contém os textos das propostas e uma impressão SHA-256 da credencial para evitar envios com outra conta.
+Abra **Projetos TAS**, gere o token pessoal (`dpj_…`) no site do TAS e cole na tela. O módulo confere o token com o TAS e só então o guarda em **API e Tokens**, com a etiqueta `tas.token`, o host `projetostas.grupoom.com.br` e sem acesso das IAs. Para trocar, use **Trocar token**. O módulo consulta o cofre apenas no processo principal. A fila em `snow.config` contém os textos das propostas e uma impressão SHA-256 da credencial para evitar envios com outra conta.
 
 Em **Projetos TAS**, escolha a pasta, busque o projeto ativo e clique em **Vincular**. O arquivo `.snow/tas.json` contém apenas o código. **Atualizar** ignora o cache de 30 segundos. A lista consulta o WSJF de seis projetos por página. Após 429, aguarde o prazo indicado e atualize.
 

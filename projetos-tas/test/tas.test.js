@@ -13,7 +13,7 @@ async function ambiente() {
   const canais = {}, mcp = {}, arquivos = {}, eventos = [], config = {};
   const projeto = { codigo, versao: 1, progresso: 0.5, fases: [], wsjf: { score: 2 } };
   const fase = { codigo: 'F-123', projeto: { codigo }, titulo: 'Antes', versao: 1, responsaveis: ['Ana'], comentarios: [] };
-  const a = { projeto, fase, mcp, arquivos, eventos, config, canais, escritas: [], leituras: [], caps: [...caps] };
+  const a = { projeto, fase, mcp, arquivos, eventos, config, canais, escritas: [], leituras: [], caps: [...caps], token: 'dpj_simulado' };
   await ativar({
     handle: (n, fn) => { canais[n.slice(4)] = fn; },
     ferramenta: (d, fn) => { mcp[d.name] = fn; },
@@ -21,10 +21,13 @@ async function ambiente() {
     enviar: async n => eventos.push(n),
     config: { get: k => config[k], set: (k, v) => { config[k] = structuredClone(v); } },
     projetos: { ler: c => arquivos[c], gravar: (c, v) => { arquivos[c] = v; } },
-    credencial: async k => k === 'tas.token' ? 'dpj_simulado' : null,
+    credencial: async k => k === 'tas.token' ? a.token : null,
+    salvarCredencial: async (k, v, meta) => { a.salvo = { k, v, meta }; a.token = v; },
+    apagarCredencial: async k => { if (k === 'tas.token') a.token = null; },
     fetch: async (url, op) => {
       const rota = url.split('/api/v1')[1];
-      assert.equal(op.cabecalhos.Authorization, 'Bearer dpj_simulado');
+      assert.match(op.cabecalhos.Authorization, /^Bearer dpj_/);
+      if (a.recusar && url.endsWith('/eu')) return { ok: false, status: 401, cabecalhos: {} };
       if (op.metodo !== 'GET') {
         a.escritas.push({ rota, corpo: JSON.parse(op.corpo) });
         const status = a.escrever?.() || 200;
@@ -60,6 +63,21 @@ test('vínculo, pesquisa, canais, prompt e MCP sem envio', async () => {
   await a.propor();
   assert.equal(a.escritas.length, 0);
   assert.ok(!JSON.stringify(a.config).includes('dpj_simulado'));
+});
+test('conectar pela tela: só guarda o token que o TAS aceita', async () => {
+  const a = await ambiente();
+  await a.canais.desconectar();
+  assert.equal(a.token, null);
+  const st = await a.canais.painel(cwd);
+  assert.equal(st.conectado, false); assert.match(st.erro, /token pessoal/);
+  await assert.rejects(a.canais.conectar('abc'), /dpj_/);
+  a.recusar = true;
+  await assert.rejects(a.canais.conectar('dpj_recusado123'), /recusou/);
+  assert.equal(a.salvo, undefined, 'token recusado não vai para o cofre');
+  a.recusar = false;
+  assert.deepEqual(await a.canais.conectar('  dpj_novo12345  '), { ok: true });
+  assert.deepEqual(a.salvo, { k: 'tas.token', v: 'dpj_novo12345', meta: { titulo: 'Projetos TAS', hosts: ['projetostas.grupoom.com.br'] } });
+  assert.equal((await a.canais.painel(cwd)).conectado, true);
 });
 test('409 sem mudança no alvo repete uma vez com versão atual', async () => {
   const a = await ambiente(), i = await a.propor();
