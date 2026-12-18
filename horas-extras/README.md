@@ -17,7 +17,11 @@ Este módulo lê as marcações do **Ponto Web (Humanus)** com o seu login. Ele 
 - **Avisa** quando a entrada de hoje ainda não foi batida e quando existe HE sem solicitação dentro do prazo (até o próximo dia útil). O aviso de HE tem botões para copiar os horários e para marcar como "já solicitei".
 - **Mostra uma tela** com os KPIs do dia e a lista dos últimos dias. Clicar no início ou no fim da HE copia o horário. Também há um campo de motivo, uma caixa "solicitado" e a configuração de feriados extras e do link do formulário da intranet.
 
+No campo **Motivo**, abra **Sugerir motivo**, informe seus e-mails de autoria no Git e selecione os projetos a consultar. O módulo filtra os commits pelos trechos trabalhados dentro do período de HE, no horário de Brasília. A IA configurada recebe até 20 assuntos de commits e até 5 motivos locais anteriores marcados como solicitados para seguir o seu estilo. Revise os commits e o texto antes de clicar em **Usar rascunho**. Isso preenche o motivo local para edição e não envia a solicitação ao RH Flow. Atividades sem commit precisam ser acrescentadas manualmente.
+
 O login fica no cofre do SnowCode (`he.usuario` e `he.senha`). Os cookies da sessão ficam no processo principal do SnowCode e nunca chegam ao módulo; isso exige um SnowCode com `snow.fetch({ sessao })`.
+
+**Consultar RH Flow.** Na Central de Bancos do SnowCode, edite a conexão PostgreSQL usada pelo RH Flow, mantenha **Abrir em somente leitura** e preencha **E-mail no RH Flow** com a conta a consultar. Deixe o campo vazio nas demais conexões. Em Horas Extras, clique em **Consultar RH Flow** para ver as datas e os status das solicitações dos últimos 90 dias. Isso exige uma versão do SnowCode com a permissão `rhflow:horas-extras`.
 
 ## Desenvolver
 

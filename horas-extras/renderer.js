@@ -92,7 +92,53 @@ function Batidas({ d, setEstado }) {
       : h('button', { className: 'he-mais', title: 'Informar batida esquecida (já pedida ao RH)', onClick: () => setAberto(true) }, '+'));
 }
 
-function Dia({ d, setEstado }) {
+function SugerirMotivo({ dia, autores, setAutores, onUsar }) {
+  const [projetos, listar] = useState(null);
+  const [ids, selecionar] = useState([]);
+  const [resultado, mostrar] = useState(null);
+  const [erro, falhou] = useState('');
+  const [ocupado, ocupar] = useState(false);
+  const carregar = async () => {
+    ocupar(true); falhou('');
+    try { listar(await invoke('he:projetosMotivo')); }
+    catch (e) { falhou(limparErro(e)); }
+    finally { ocupar(false); }
+  };
+  const sugerir = async e => {
+    e.preventDefault(); ocupar(true); falhou(''); mostrar(null);
+    try { mostrar(await invoke('he:sugerirMotivo', dia, ids, autores)); }
+    catch (e) { falhou(limparErro(e)); }
+    finally { ocupar(false); }
+  };
+  return h('details', { className: 'he-sugestao', onToggle: e => {
+    if (e.currentTarget.open && projetos === null && !ocupado) carregar();
+  } },
+    h('summary', null, 'Sugerir motivo'),
+    h('form', { onSubmit: sugerir, 'aria-busy': ocupado },
+      h('p', { className: 'dica' }, 'A IA configurada no SnowCode recebe os assuntos dos seus commits no intervalo de HE e exemplos de motivos anteriores marcados como solicitados.'),
+      h('label', null, 'Seus e-mails no Git (separe por vírgulas)',
+        h('input', { value: autores, onChange: e => { setAutores(e.target.value); mostrar(null); }, disabled: ocupado, maxLength: 800, required: true })),
+      projetos?.length ? h('fieldset', null, h('legend', null, 'Projetos a consultar (até 8)'),
+        ...projetos.map(p => {
+          const marcado = ids.includes(p.id);
+          return h('label', { key: p.id, title: p.id },
+            h('input', { type: 'checkbox', checked: marcado, disabled: ocupado || (!marcado && ids.length >= 8),
+              onChange: () => { selecionar(marcado ? ids.filter(id => id !== p.id) : [...ids, p.id]); mostrar(null); } }), ' ', p.nome);
+        })) : projetos && h('p', null, 'Nenhum projeto cadastrado.'),
+      erro && h('p', { role: 'alert' }, erro),
+      projetos === null && erro && h('button', { type: 'button', className: 'btn', onClick: carregar }, 'Recarregar projetos'),
+      h('button', { className: 'btn', disabled: ocupado || !ids.length || !autores.trim() }, ocupado ? 'Consultando…' : 'Gerar rascunho')),
+    resultado && h('div', { className: 'he-sugestao-resultado', 'aria-live': 'polite' },
+      resultado.falhas > 0 && h('p', null, 'Projetos com falha de consulta: ', resultado.falhas),
+      resultado.atividades.length ? h('ul', null, ...resultado.atividades.map((a, i) =>
+        h('li', { key: i }, `${a.horario} · ${a.projeto} · ${a.assunto}`)))
+        : h('p', null, 'Nenhum commit desse autor no período de HE dos projetos selecionados.'),
+      resultado.texto ? h(React.Fragment, null, h('p', null, resultado.texto),
+        h('button', { type: 'button', className: 'btn', onClick: () => { onUsar(resultado.texto); mostrar(null); } }, 'Usar rascunho'))
+        : resultado.atividades.length > 0 && h('p', null, 'A IA não retornou um motivo. Use os commits acima para preencher o campo.')));
+}
+
+function Dia({ d, setEstado, autores, setAutores }) {
   const [motivo, setMotivo] = useState(d.motivo);
   useEffect(() => setMotivo(d.motivo), [d.motivo]);
   const marcar = (campos) => invoke('he:marcar', d.dia, campos).then(setEstado, (e) => notificar(limparErro(e), 'erro'));
@@ -108,7 +154,11 @@ function Dia({ d, setEstado }) {
       h('button', { className: 'btn btn--ghost', title: 'Copiar início', onClick: () => copiar(d.inicioTxt) }, d.inicioTxt),
       '→',
       h('button', { className: 'btn btn--ghost', title: 'Copiar fim', onClick: () => copiar(d.fimTxt) }, d.fimTxt)) : null),
-    h('td', null, temHE ? h('input', { className: 'he-motivo', placeholder: 'motivo', value: motivo, onChange: (e) => setMotivo(e.target.value), onBlur: () => motivo !== d.motivo && marcar({ motivo }) }) : null),
+    h('td', null, temHE ? h(React.Fragment, null,
+      h('input', { className: 'he-motivo', 'aria-label': 'Motivo de ' + br(d.dia), placeholder: 'Motivo', value: motivo, maxLength: 500,
+        onChange: (e) => setMotivo(e.target.value), onBlur: () => motivo !== d.motivo && marcar({ motivo }) }),
+      h(SugerirMotivo, { key: d.inicioTxt + d.fimTxt, dia: d.dia, autores, setAutores,
+        onUsar: texto => { setMotivo(texto); marcar({ motivo: texto }); } })) : null),
     h('td', null, temHE ? h('label', { className: `he-solic${atrasado ? ' he-neg' : ''}`, title: `Prazo: ${br(d.prazo)}` },
       h('input', { type: 'checkbox', checked: d.solicitado, onChange: (e) => marcar({ solicitado: e.target.checked }) }),
       d.solicitado ? 'solicitado' : `até ${br(d.prazo).slice(0, 5)}`) : null));
@@ -131,9 +181,35 @@ function Config({ estado, setEstado }) {
       estado.temLogin ? h('button', { className: 'btn', onClick: esquecer }, ic('trash'), ' Esquecer login') : null));
 }
 
+const STATUS_RH = {
+  pendente_rh: 'Em análise pelo RH', pendente_gestor: 'Aguardando gestor', aprovado: 'Aprovada',
+  ajustado: 'Ajustada na folha', recusado_gestor: 'Recusada pelo gestor', recusado_rh: 'Recusada pelo RH', cancelado: 'Cancelada',
+};
+
+function ConsultarRhFlow() {
+  const [lista, setLista] = useState(null);
+  const [erro, setErro] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  async function consultar() {
+    setOcupado(true);
+    setLista(null);
+    setErro('');
+    try { setLista(await invoke('he:consultarRhFlow')); }
+    catch (e) { setErro(limparErro(e)); }
+    finally { setOcupado(false); }
+  }
+  return h('section', { className: 'cartao he-config', 'aria-label': 'Solicitações no RH Flow' },
+    h('button', { className: 'btn', onClick: consultar, disabled: ocupado }, ocupado ? 'Consultando…' : 'Consultar RH Flow'),
+    erro && h('p', { role: 'alert' }, erro),
+    lista?.length === 0 && h('p', { role: 'status' }, 'Nenhuma solicitação de horas extras nos últimos 90 dias.'),
+    lista?.length > 0 && h('ul', { 'aria-label': 'Datas e status das solicitações' }, lista.map(({ dia, status }, i) =>
+      h('li', { key: `${dia}-${i}` }, h('time', { dateTime: dia }, br(dia)), ` · ${STATUS_RH[status] || status}`))));
+}
+
 function Tela() {
   const [estado, setEstado] = useEstado();
   const [clicou, setClicou] = useState(false);
+  const [autores, setAutores] = useState('');
   const puxar = useCallback(() => {
     setClicou(true);
     return invoke('he:puxar').then((e) => { setEstado(e); notificar(e.erro || 'Marcações atualizadas.', e.erro ? 'erro' : 'ok'); }, (e) => notificar(limparErro(e), 'erro'))
@@ -157,6 +233,7 @@ function Tela() {
       estado.erro ? h('div', { className: 'cartao he-erro' }, ic('error'), ' ', estado.erro) : null,
       !estado.erro && estado.erroPortal ? h('div', { className: 'cartao he-erro' }, ic('warning'), ' Portal: ', estado.erroPortal) : null,
       !estado.temLogin ? h(Login, { onSalvo: setEstado }) : null,
+      h(ConsultarRhFlow),
       h('div', { className: 'he-kpis' },
         h(Kpi, { rotulo: 'Hoje trabalhado', valor: hoje ? hm(hoje.trabalhado) : '—' }),
         h(Kpi, { rotulo: 'Banco hoje', valor: hoje ? hm(hoje.banco) : '—' }),
@@ -167,7 +244,7 @@ function Tela() {
       estado.dias.length ? h('div', { className: 'cartao he-tabela' },
         h('table', null,
           h('thead', null, h('tr', null, ['Dia', 'Marcações', 'Trabalhado', 'Banco', 'HE', 'Período da HE (clique copia)', 'Motivo', 'Solicitação'].map((t) => h('th', { key: t }, t)))),
-          h('tbody', null, estado.dias.map((d) => h(Dia, { key: d.dia, d, setEstado }))))) : h('p', { className: 'dica' }, 'Nenhum dia guardado ainda. O Ponto Web só mostra o dia de hoje: o módulo lê ao abrir, às 12h, às 18h e quando você aperta Puxar.'),
+          h('tbody', null, estado.dias.map((d) => h(Dia, { key: d.dia, d, setEstado, autores, setAutores }))))) : h('p', { className: 'dica' }, 'Nenhum dia guardado ainda. O Ponto Web só mostra o dia de hoje: o módulo lê ao abrir, às 12h, às 18h e quando você aperta Puxar.'),
       h('p', { className: 'dica' }, 'Jornada 8h24 (seg–sex, 42h desde 01/12/2026; até 30/11 era 8h48; 8h a partir de 01/10/2027). Até a 10ª hora vai para o banco (até 1h36/dia); acima é HE 50%, que precisa ser solicitada até o próximo dia útil. Domingo/feriado: HE 100%. Sábado: 1h vale 1h30 de banco.'),
       h(Config, { estado, setEstado })));
 }

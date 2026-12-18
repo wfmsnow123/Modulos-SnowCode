@@ -137,7 +137,8 @@ test('módulo num processo real: login com cookie guardado no main, só chamadas
       const p = cp.fork(script, [], { stdio: ['ignore', 'ignore', 'inherit', 'ipc'], env: { PATH: process.env.PATH } });
       return { enviar: (m) => p.send(m), ouvir: (fn) => p.on('message', fn), aoSair: (fn) => p.on('exit', fn), matar: () => p.kill() };
     },
-    depsApi: () => ({ cofre: cofreFalso(), fetch: pontoWebFalso(chamadas), config: { get: (k) => cfg[k], set: (k, v) => { cfg[k] = v; } }, projetos: () => [], enviar: (c, d) => eventos.push([c, d]) }),
+    depsApi: () => ({ cofre: cofreFalso(), fetch: pontoWebFalso(chamadas), config: { get: (k) => cfg[k], set: (k, v) => { cfg[k] = v; } }, projetos: () => [], enviar: (c, d) => eventos.push([c, d]),
+      consultarRhFlow: () => [{ dia: '2026-12-01', status: 'aprovado' }] }),
     aoCanal: (c, fn) => canais.set(c, fn), aoSairCanal: (c) => canais.delete(c),
   });
   tt.after(() => exec.parar(man.id));
@@ -150,6 +151,7 @@ test('módulo num processo real: login com cookie guardado no main, só chamadas
   await exec.iniciar(man, RAIZ);
   assert.ok(canais.has('he:estado') && canais.has('he:puxar') && canais.has('he:salvarLogin'));
   assert.equal((await canais.get('he:estado')()).temLogin, false);
+  assert.deepEqual(await canais.get('he:consultarRhFlow')(), [{ dia: '2026-12-01', status: 'aprovado' }]);
 
   const errado = await canais.get('he:salvarLogin')({ usuario: 'wes', senha: 'errada' });
   assert.equal(errado.ok, false); assert.match(errado.estado.erro, /recusou o login/);
@@ -195,11 +197,11 @@ test('módulo num processo real: login com cookie guardado no main, só chamadas
   assert.ok(eventos.some(([c]) => c === 'he:mudou'));
 });
 
-test('dia anterior só com a saída depois da meia-noite fica incompleto (sem banco negativo)', async () => {
+test('dia anterior só com a saída depois da meia-noite fica incompleto (sem banco negativo)', async t => {
   const { ativar } = require('../main.js');
   const canais = {}; let cfg = { dias: { '2026-12-02': { marcas: [1457] } } };
   const snow = {
-    handle: async (c, fn) => { canais[c] = fn; }, enviar: async () => {}, log: async () => {}, aoFechar: () => {},
+    handle: async (c, fn) => { canais[c] = fn; }, enviar: async () => {}, log: async () => {}, aoFechar: fn => t.after(fn),
     credencial: async () => null, config: { get: async () => cfg, set: async (k, v) => { cfg = v; } },
   };
   await ativar(snow, { agora: () => new Date(2026, 11, 3, 22, 0) });
@@ -207,6 +209,46 @@ test('dia anterior só com a saída depois da meia-noite fica incompleto (sem ba
   const d2 = e.dias.find((d) => d.dia === '2026-12-02');
   assert.equal(d2.incompleto, true); assert.equal(d2.banco, 0); assert.deepEqual(d2.marcasTxt, ['00:17⁺¹']);
   assert.ok(!e.avisos.some((a) => a.dia === '2026-12-02'));
+});
+
+test('sugere motivo só com commits do autor durante as HE e exemplos solicitados', async t => {
+  const { ativar } = require('../main.js');
+  const canais = {}, chamadas = [];
+  const cfg = { dias: {
+    '2026-12-02': { marcas: [480, 840, 900, 1210, 1260, 1460] },
+    '2026-12-01': { motivo: 'Exemplo enviado', solicitado: true },
+    '2026-11-30': { motivo: 'Rascunho privado' },
+  } };
+  const commit = (data, assunto, email = 'eu@example.com') => ({ data: Date.parse(data), assunto, email });
+  const commits = [
+    commit('2026-12-02T18:59:00-03:00', 'antes da HE'),
+    commit('2026-12-02T19:15:00-03:00', 'Ajuste da consulta'),
+    commit('2026-12-02T20:30:00-03:00', 'no intervalo'),
+    commit('2026-12-02T21:05:00-03:00', 'Outra pessoa', 'outra@example.com'),
+    commit('2026-12-03T00:10:00-03:00', 'Validação do relatório'),
+    commit('2026-12-03T00:21:00-03:00', 'depois da HE'),
+  ];
+  let prompt, gravacoes = 0;
+  const snow = {
+    handle: async (c, fn) => { canais[c] = fn; }, aoFechar: fn => t.after(fn), enviar: async () => {},
+    credencial: async () => null, config: { get: async () => cfg, set: async () => { gravacoes++; } },
+    chamar: async (canal, id) => {
+      chamadas.push([canal, id]);
+      return canal === 'projetos:listar' ? [{ projetos: [{ caminho: '/piloto', nome: 'Piloto' }, { caminho: '/outro', nome: 'Outro' }] }] : commits;
+    },
+    ia: { redigir: async p => { prompt = p; return { texto: 'Ajuste da consulta e validação do relatório.' }; } },
+  };
+  await ativar(snow, { agora: () => new Date(2026, 11, 3, 22) });
+  const sugerir = canais['he:sugerirMotivo'];
+  const r = await sugerir('2026-12-02', ['/piloto'], 'EU@example.com');
+  assert.deepEqual(r.atividades.map(a => a.assunto), ['Ajuste da consulta', 'Validação do relatório']);
+  assert.match(prompt, /Exemplo enviado/);
+  assert.doesNotMatch(prompt, /Rascunho privado|Outra pessoa|no intervalo/);
+  assert.equal(r.texto, 'Ajuste da consulta e validação do relatório.');
+  assert.deepEqual(chamadas.filter(([c]) => c === 'git:log'), [['git:log', '/piloto']]);
+  assert.equal(gravacoes, 0);
+  assert.equal((await sugerir('2026-12-02', ['/piloto'], 'sem@example.com')).texto, '');
+  await assert.rejects(sugerir('2026-12-02', ['/nao-cadastrado'], 'eu@example.com'), /cadastrados/);
 });
 
 test('unir: batida do Ponto Web que o portal ainda não processou não se perde', () => {

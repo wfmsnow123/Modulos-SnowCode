@@ -24,6 +24,14 @@
 .he-periodo { display: flex; align-items: center; gap: 2px; }
 .he-periodo .btn { padding: 2px 6px; font-variant-numeric: tabular-nums; }
 .he-motivo { width: 180px; padding: 3px 8px; }
+.he-sugestao { margin-top: 6px; max-width: min(320px, 75vw); white-space: normal; overflow-wrap: anywhere; }
+.he-sugestao summary { cursor: pointer; color: var(--accent-text, var(--text)); }
+.he-sugestao form, .he-sugestao form > label { display: grid; gap: 6px; }
+.he-sugestao form p, .he-sugestao-resultado p { margin: 6px 0; }
+.he-sugestao fieldset { min-width: 0; max-height: 140px; overflow: auto; border: 1px solid var(--border); }
+.he-sugestao fieldset label { display: block; }
+.he-sugestao-resultado { margin-top: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
+.he-sugestao-resultado ul { margin: 0; padding-left: 20px; }
 .he-solic { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .he-conf { color: var(--ok); font-weight: 600; }
 .he-batidas { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
