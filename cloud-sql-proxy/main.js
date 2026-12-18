@@ -40,6 +40,21 @@ function ambiente(base = process.env) {
   return env;
 }
 
+// Vigia escondido: se o SnowCode (ou o processo deste módulo) sumir sem fechar direito (travou, Gerenciador de
+// Tarefas), encerra o proxy, que no Windows sobreviveria ao pai.
+function vigiar(proxyPid, gerar = spawn) {
+  const donos = [process.pid, process.ppid].filter((p) => Number.isInteger(p) && p > 0);
+  if (process.platform !== 'win32' || !donos.length) return null;
+  const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const script = `$d=@(${donos.join(',')});while(@(Get-Process -Id $d -ErrorAction SilentlyContinue).Count -eq $d.Count -and (Get-Process -Id ${proxyPid} -ErrorAction SilentlyContinue)){Start-Sleep -Seconds 2};Stop-Process -Id ${proxyPid} -Force -ErrorAction SilentlyContinue`;
+  try {
+    const v = gerar(ps, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', script], { windowsHide: true, stdio: 'ignore', env: ambiente() });
+    v.on?.('error', () => {});
+    v.unref?.();
+    return v;
+  } catch { return null; }
+}
+
 function criar(snow, deps = {}) {
   const gerar = deps.spawn || spawn;
   const ocupada = deps.portaOcupada || portaOcupada;
@@ -59,6 +74,8 @@ function criar(snow, deps = {}) {
     try {
       filho = gerar(cfg.exe, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: ambiente() });
     } catch (e) { filho = null; log(`falha ao iniciar: ${e.message}`); return agendar(ESPERA_MAX); }
+    const vigia = filho.pid ? (deps.vigiar || vigiar)(filho.pid, gerar) : null;
+    filho.once('exit', () => { try { vigia?.kill(); } catch { /* já saiu */ } });
     const linhas = (b) => String(b).split(/\r?\n/).filter(Boolean).forEach((l) => log(l.slice(0, 500)));
     filho.stdout?.on('data', linhas);
     filho.stderr?.on('data', linhas);
@@ -100,4 +117,4 @@ async function ativar(snow) {
 }
 function desativar() { atual?.parar(); }
 
-module.exports = { ativar, desativar, criar, ambiente, portaOcupada, PADRAO };
+module.exports = { ativar, desativar, criar, ambiente, portaOcupada, vigiar, PADRAO };
