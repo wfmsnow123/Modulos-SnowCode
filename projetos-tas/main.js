@@ -259,7 +259,11 @@ async function ativar(snow) {
       if (nome === 'tas_fases') nome = 'tas_buscar_fases';
       return ferramentas.get(nome)?.(args || {}, cwd) || { erro: 'Rota desconhecida.' };
     },
-    locais: () => snow.projetos.listar(),
+    // cada projeto local com o código TAS vinculado (se houver), para a tela abrir já no projeto
+    locais: async () => Promise.all((await snow.projetos.listar() || []).filter((x) => x.caminho).map(async (x) => {
+      let codigo = null; try { codigo = (await snow.projetos.ler(x.caminho))?.codigo || null; } catch { /* sem vínculo */ }
+      return { ...x, codigo };
+    })),
     vincular: exclusivo(async (cwd, codigo) => {
       exigir((await projeto(codigo)).codigo === codigo, 'Projeto inválido.');
       await snow.projetos.gravar(cwd, { codigo });

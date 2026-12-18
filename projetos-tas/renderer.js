@@ -160,8 +160,15 @@ function Tela() {
   const [trocando, trocar] = useState(false), [analise, analisar] = useState(null);
   const forcar = useRef(false);
   useEffect(() => {
-    invoke('tas:locais').then(xs => setLocais(xs.filter(x => x.caminho))).catch(e => falhou(limparErro(e)));
+    invoke('tas:locais').then(xs => {
+      xs = xs.filter(x => x.caminho); setLocais(xs);
+      // abre no último projeto usado; senão no primeiro já vinculado ao TAS
+      let ultimo = ''; try { ultimo = localStorage.getItem('tas.cwd') || ''; } catch { /* sem storage */ }
+      const inicial = xs.find(x => x.caminho === ultimo) || xs.find(x => x.codigo);
+      if (inicial) local(inicial.caminho);
+    }).catch(e => falhou(limparErro(e)));
   }, []);
+  useEffect(() => { if (cwd) try { localStorage.setItem('tas.cwd', cwd); } catch { /* sem storage */ } }, [cwd]);
   useEffect(() => { analisar(null); }, [cwd]);
   useEvento('tas:mudou', () => mudar(v => v + 1));
   useEffect(() => {
@@ -216,7 +223,7 @@ function Tela() {
     h('label', null, 'Projeto local ', h('select', { value: cwd, disabled: ocupado, onChange: e => {
       mostrar(null); local(e.target.value);
     } }, h('option', { value: '' }, 'Escolha a pasta para vincular'),
-    ...locais.map(x => h('option', { key: x.caminho, value: x.caminho }, x.nome + ' · ' + x.caminho)))),
+    ...locais.map(x => h('option', { key: x.caminho, value: x.caminho }, (x.codigo ? x.codigo + ' · ' : '') + x.nome + ' · ' + x.caminho)))),
     dados?.conectado && h('div', null,
       p && h('section', null, h('h3', null, p.codigo + ' · ' + p.nome), h(Fases, { p, detectadas: analise?.etapas })),
       p && cwd && h(Etapas, { cwd, analise, ocupado, aoAnalisar: analisarAtividade, jaNaFila,
