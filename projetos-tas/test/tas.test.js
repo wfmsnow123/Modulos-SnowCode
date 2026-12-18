@@ -38,7 +38,7 @@ async function ambiente() {
       }
       a.leituras.push(rota);
       const dados = rota === '/eu' ? { capabilities: a.caps }
-        : rota.startsWith('/projetos?') ? { projetos: [projeto] }
+        : rota.startsWith('/projetos?') ? { projetos: a.listaTodos || [projeto] }
         : rota.startsWith('/fases?') ? { fases: [fase] }
         : rota.startsWith('/projetos/') ? { projeto } : { fase };
       return { ok: true, status: 200, corpo: JSON.stringify({ ok: true, ...dados }) };
@@ -278,4 +278,78 @@ test('analisar (canal): sem IA ou com IA quebrada cai na heurística; erros do g
   a.commits = [commit('2020-01-01', 'antigo')];
   await assert.rejects(a.canais.analisar(cwd, {}), /Nenhum commit desde/);
   await assert.rejects(a.canais.analisar('/outro', {}), /Vincule/);
+});
+
+// ---------- Portfólio (todos os projetos) ----------
+const P = require('../portfolio');
+test('portfólio: intervalo usa datas do projeto, senão fase mais antiga a mais recente', () => {
+  const fases = [{ inicio: '2026-03-10', fim: '2026-04-01' }, { inicio: '2026-01-05', fim: '2026-02-01' }, { inicio: null, fim: '2026-06-30' }, { inicio: 'lixo', fim: undefined }];
+  assert.deepEqual(P.intervalo({}, fases), { inicio: '2026-01-05', fim: '2026-06-30', origem: 'fases' });
+  assert.deepEqual(P.intervalo({ inicio: '2026-02-01', fim: '2026-03-01' }, fases), { inicio: '2026-02-01', fim: '2026-03-01', origem: 'projeto' });
+  assert.deepEqual(P.intervalo({ inicio: '2026-02-01' }, fases), { inicio: '2026-02-01', fim: '2026-06-30', origem: 'projeto+fases' });
+  assert.deepEqual(P.intervalo({ inicio: '2026-05-01', fim: '2026-04-01' }, []), { inicio: '2026-04-01', fim: '2026-05-01', origem: 'projeto' });
+  assert.equal(P.intervalo({}, []), null);
+  assert.equal(P.intervalo({}, [{ inicio: null, fim: '2026-13-45' }]), null);
+});
+test('portfólio: progresso limitado a 0..1, com reserva por fases finalizadas', () => {
+  assert.equal(P.progresso({ progresso: 0.42 }), 0.42);
+  assert.equal(P.progresso({ progresso: 7 }), 1);
+  assert.equal(P.progresso({ progresso: -1 }), 0);
+  assert.equal(P.progresso({ fasesFinalizadas: 1, totalFases: 4 }), 0.25);
+  assert.equal(P.progresso({}), 0);
+  assert.equal(P.progresso({ progresso: NaN, totalFases: 0 }), 0);
+});
+test('portfólio: barra marca atrasado pela API ou por fim vencido em projeto aberto', () => {
+  const fases = [{ inicio: '2026-01-01', fim: '2026-11-30' }];
+  const b = P.barra({ codigo: 'PRJ-1', nome: 'A', status: 'Em desenvolvimento', progresso: 0.5, wsjf: { score: 3 } }, fases, '2026-12-18');
+  assert.deepEqual([b.inicio, b.fim, b.progresso, b.atrasado, b.aberto, b.wsjf], ['2026-01-01', '2026-11-30', 0.5, true, true, 3]);
+  assert.equal(P.barra({ codigo: 'PRJ-2', status: 'Finalizado', progresso: 1 }, fases, '2026-12-18').atrasado, false);
+  assert.equal(P.barra({ codigo: 'PRJ-3', status: 'Pendente', atrasado: true }, [], '2026-12-18').atrasado, true);
+  assert.equal(P.barra({ codigo: 'PRJ-4', status: 'Pendente' }, fases, '2026-11-30').atrasado, false);
+  const sem = P.barra({ codigo: 'PRJ-5', status: 'Backlog' }, [], '2026-12-18');
+  assert.deepEqual([sem.inicio, sem.fim, sem.atrasado], [null, null, false]);
+});
+test('portfólio: filtros de atrasados e meus agem na lista, antes do detalhe', () => {
+  const lista = [{ codigo: 'PRJ-1', status: 'Pendente', atrasado: true }, { codigo: 'PRJ-2', status: 'Pendente' }, { codigo: 'PRJ-3', status: 'Pendente', inicio: '2026-01-01', fim: '2026-02-01' }];
+  const f = (o) => P.filtrar(lista, { hoje: '2026-12-18', ...o }).map(p => p.codigo);
+  assert.deepEqual(f({}), ['PRJ-1', 'PRJ-2', 'PRJ-3']);
+  assert.deepEqual(f({ atrasados: true }), ['PRJ-1', 'PRJ-3']);
+  const meus = P.codigosMeus([{ projeto: { codigo: 'PRJ-2' } }, { projeto: 'PRJ-3' }, { projeto: null }, {}]);
+  assert.deepEqual([...meus].sort(), ['PRJ-2', 'PRJ-3']);
+  assert.deepEqual(f({ meus, atrasados: true }), ['PRJ-3']);
+});
+test('portfólio (canal): 1 lista + 1 detalhe por projeto da página, sem repetir dentro de 30 s', async () => {
+  const a = await ambiente();
+  a.listaTodos = Array.from({ length: 11 }, (_, i) => ({ codigo: 'PRJ-' + (100 + i), nome: 'P' + i, status: 'Em desenvolvimento', progresso: 0.1 }));
+  a.listaTodos.push({ codigo: 'PRJ-999', nome: 'Com datas', status: 'Pendente', inicio: '2026-05-01', fim: '2026-06-01' });
+  a.projeto.fases = [{ codigo: 'F-1', inicio: '2026-01-01', fim: '2026-02-01', status: 'Pendente' }];
+  a.leituras.length = 0;
+  const r = await a.canais.portfolio('', 0, {}, true);
+  assert.equal(r.total, 12);
+  assert.equal(r.barras.length, 8);
+  assert.equal(r.barras[0].inicio, '2026-01-01');
+  const detalhes = a.leituras.filter(x => /^\/projetos\/PRJ-/.test(x));
+  assert.equal(detalhes.length, 8);
+  assert.equal(a.leituras.filter(x => x.startsWith('/projetos?')).length, 1);
+  const antes = a.leituras.length;
+  await a.canais.portfolio('', 0, {}, false);
+  assert.equal(a.leituras.length, antes, 'segunda chamada usa o cache de 30 s');
+  // 2ª página: 3 projetos sem datas na lista + 1 que já traz datas (sem detalhe)
+  const r2 = await a.canais.portfolio('', 1, {}, false);
+  assert.equal(r2.barras.length, 4);
+  assert.deepEqual([r2.barras[3].codigo, r2.barras[3].inicio, r2.barras[3].fim], ['PRJ-999', '2026-05-01', '2026-06-01']);
+  assert.equal(a.leituras.filter(x => /^\/projetos\/PRJ-/.test(x)).length, 11);
+  assert.equal(a.escritas.length, 0);
+});
+test('portfólio (canal): "só meus" filtra pelas fases abertas e é ignorado sem pista de projeto', async () => {
+  const a = await ambiente();
+  a.listaTodos = Array.from({ length: 6 }, (_, i) => ({ codigo: 'PRJ-' + (200 + i), nome: 'Q' + i, status: 'Pendente' }));
+  a.projeto.fases = [];
+  a.listaTodos.push({ codigo: codigo, nome: 'Meu', status: 'Pendente' });
+  const m = await a.canais.portfolio('', 0, { meus: true }, true);
+  assert.deepEqual([m.meusDisponivel, m.barras.map(b => b.codigo)], [true, [codigo]]);
+  a.fase.projeto = null;
+  const r = await a.canais.portfolio('', 0, { meus: true }, true);
+  assert.equal(r.meusDisponivel, false);
+  assert.equal(r.barras.length, 7);
 });

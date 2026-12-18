@@ -126,6 +126,39 @@ function Fases({ p, detectadas }) {
         f.responsaveis?.length > 0 && h('small', null, ' · ' + f.responsaveis.join(', ')),
         f.caminhoCritico && h('small', null, ' · Caminho crítico'), f.bloqueada && h('small', null, ' · Bloqueada'))))));
 }
+// ---------- Portfólio (todos os projetos) ----------
+function Portfolio({ d, aoAbrir }) {
+  const com = d.barras.filter(b => iso(b.inicio) && iso(b.fim)), sem = d.barras.filter(b => !(iso(b.inicio) && iso(b.fim)));
+  if (!d.barras.length) return h('p', { className: 'tas-vazio' }, 'Nenhum projeto encontrado com estes filtros.');
+  const esc = com.length ? escala(com, d.hoje) : null;
+  const hojeX = esc && esc.pos(d.hoje);
+  const trilha = filhos => h('div', { className: 'tas-trilha' },
+    ...esc.marcas.map(m => h('i', { key: m.nome, className: 'tas-grade', style: { left: m.x + '%' } })),
+    h('i', { className: 'tas-hoje', style: { left: hojeX + '%' }, 'aria-hidden': true }), filhos);
+  const nome = b => h('button', { type: 'button', className: 'tas-nome tas-nome--abrir', title: 'Abrir o Gantt de ' + b.codigo, onClick: () => aoAbrir(b.codigo) },
+    h('b', null, b.codigo), ' ', b.nome, h('small', null, [b.status, b.atrasado && 'Atrasado'].filter(Boolean).join(' · ')));
+  return h('div', null,
+    esc && h('div', { className: 'tas-gantt', role: 'group', 'aria-label': 'Linha do tempo dos projetos' },
+      h('div', { className: 'tas-linha-gantt tas-eixo' }, h('span'),
+        h('div', { className: 'tas-trilha' }, ...esc.marcas.map(m => h('span', { key: m.nome, className: 'tas-mes', style: { left: m.x + '%' } }, m.nome)),
+          h('span', { className: 'tas-hoje-rotulo', style: { left: hojeX + '%' } }, 'hoje'))),
+      ...com.map(b => {
+        const classes = ['tas-barra', 'tas-barra--' + (CLASSE_STATUS[b.status] || 'espera'), b.atrasado && 'tas-barra--atrasada'].filter(Boolean).join(' ');
+        const rotulo = [b.codigo + ' · ' + b.nome, b.status, data(b.inicio) + ' a ' + data(b.fim), Math.round(100 * b.progresso) + '% concluído', b.atrasado && 'Atrasado'].filter(Boolean).join(' · ');
+        return h('div', { key: b.codigo, className: 'tas-linha-gantt' }, nome(b),
+          trilha(barra(b, esc, classes, rotulo, [h('i', { key: 'p', className: 'tas-prog', style: { width: 100 * b.progresso + '%' } }), h('em', { key: 'e' }, Math.round(100 * b.progresso) + '%')])));
+      })),
+    sem.length > 0 && h('div', { className: 'tas-sem-data' }, h('h4', null, 'Sem datas no TAS (' + sem.length + ')'),
+      h('ul', null, ...sem.map(b => h('li', { key: b.codigo }, h('button', { type: 'button', className: 'btn', onClick: () => aoAbrir(b.codigo) }, b.codigo + ' · ' + b.nome),
+        h('span', { className: 'tas-chip' }, b.status), h('small', null, ' ' + Math.round(100 * b.progresso) + '%' + (b.semDetalhe ? ' · detalhes não carregados' : '')))))));
+}
+function LegendaPortfolio() {
+  const it = (c, t) => h('span', { key: t }, h('i', { className: 'tas-amostra ' + c }), t);
+  return h('div', { className: 'tas-legenda', 'aria-label': 'Legenda' },
+    it('tas-barra--ok', 'Finalizado'), it('tas-barra--andamento', 'Em desenvolvimento'), it('tas-barra--validacao', 'Aguardando validação'),
+    it('tas-barra--pendente', 'Pendente'), it('tas-barra--espera', 'Planejamento/Backlog'), it('tas-barra--atrasada', 'Atrasado'),
+    h('span', { key: 'p' }, h('i', { className: 'tas-amostra tas-amostra--prog' }), 'Parte clara = progresso'));
+}
 // ---------- Etapas detectadas ----------
 function Etapas({ cwd, analise, ocupado, aoAnalisar, aoAdicionar, jaNaFila }) {
   const [diasTxt, digitar] = useState('');
@@ -159,6 +192,11 @@ function Tela() {
   const [ocupado, ocupar] = useState(false), [versao, mudar] = useState(0);
   const [trocando, trocar] = useState(false), [analise, analisar] = useState(null);
   const forcar = useRef(false);
+  const guardado = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
+  const [modo, mudarModo] = useState(() => guardado('tas.modo') === 'todos' ? 'todos' : 'este');
+  const [buscaT, digitarT] = useState(''), [qT, buscarT] = useState(''), [pagT, paginaT] = useState(0);
+  const [soAtrasados, atrasados] = useState(false), [soMeus, meus] = useState(false);
+  const [port, mostrarPort] = useState(null), [aberto, abrir] = useState(''), [aberta, mostrarAberta] = useState(null), [vinc, vinculado] = useState(null);
   useEffect(() => {
     invoke('tas:locais').then(xs => {
       xs = xs.filter(x => x.caminho); setLocais(xs);
@@ -168,10 +206,12 @@ function Tela() {
       if (inicial) local(inicial.caminho);
     }).catch(e => falhou(limparErro(e)));
   }, []);
+  useEffect(() => { try { localStorage.setItem('tas.modo', modo); } catch { /* sem storage */ } }, [modo]);
   useEffect(() => { if (cwd) try { localStorage.setItem('tas.cwd', cwd); } catch { /* sem storage */ } }, [cwd]);
-  useEffect(() => { analisar(null); }, [cwd]);
+  useEffect(() => { analisar(null); }, [cwd, aberto, modo]);
   useEvento('tas:mudou', () => mudar(v => v + 1));
   useEffect(() => {
+    if (modo !== 'este') return;
     let ativo = true;
     ocupar(true);
     invoke('tas:painel', cwd, q, pag, forcar.current).then(d => {
@@ -180,7 +220,31 @@ function Tela() {
       .finally(() => { if (ativo) ocupar(false); });
     forcar.current = false;
     return () => { ativo = false; };
-  }, [cwd, q, pag, versao]);
+  }, [modo, cwd, q, pag, versao]);
+  // Portfólio: só consulta com a visão aberta e sem projeto aberto; "Atualizar" ignora o cache de 30 s.
+  useEffect(() => {
+    if (modo !== 'todos' || aberto) return;
+    let ativo = true;
+    ocupar(true);
+    invoke('tas:portfolio', qT, pagT, { atrasados: soAtrasados, meus: soMeus }, forcar.current).then(d => {
+      if (ativo) { mostrarPort(d); falhou(d.erro || ''); if (d.pagina != null && d.pagina !== pagT) paginaT(d.pagina); }
+    }).catch(e => { if (ativo) falhou(limparErro(e)); })
+      .finally(() => { if (ativo) ocupar(false); });
+    forcar.current = false;
+    return () => { ativo = false; };
+  }, [modo, qT, pagT, soAtrasados, soMeus, aberto, versao]);
+  // Projeto aberto no portfólio: Gantt somente leitura, com ou sem vínculo local.
+  useEffect(() => {
+    if (modo !== 'todos' || !aberto) return;
+    let ativo = true;
+    ocupar(true);
+    Promise.all([invoke('tas:projeto', aberto, forcar.current), cwd ? invoke('tas:vinculo', cwd) : null]).then(([p, v]) => {
+      if (ativo) { mostrarAberta(p); vinculado(v || null); falhou(''); }
+    }).catch(e => { if (ativo) falhou(limparErro(e)); })
+      .finally(() => { if (ativo) ocupar(false); });
+    forcar.current = false;
+    return () => { ativo = false; };
+  }, [modo, aberto, cwd, versao]);
   async function executar(canal, ...args) {
     ocupar(true);
     try {
@@ -213,18 +277,11 @@ function Tela() {
         i.conferido && botao('Confirmei no TAS, marcar como enviado', () => agir('confirmar'), !i.habilitado))
         : botao('Aprovar e enviar este item', () => agir('enviar'), !i.habilitado || i.estado === 'aprovado'));
   }
-  return h('div', { className: 'tas-painel' },
-    h('header', null, h('h2', null, 'Projetos TAS'),
-      botao('Atualizar', () => { forcar.current = true; mudar(v => v + 1); }),
-      dados?.conectado && !trocando && botao('Trocar token', () => trocar(true)),
-      ocupado && h('span', { role: 'status' }, 'Consultando…')),
-    erro && h('p', { role: 'alert' }, erro),
-    dados && (!dados.conectado || trocando) && h(Conectar, { conectado: dados.conectado, erro: dados.conectado ? '' : dados.erro, aoConectar: () => { trocar(false); forcar.current = true; mudar(v => v + 1); }, aoCancelar: dados.conectado && (() => trocar(false)) }),
-    h('label', null, 'Projeto local ', h('select', { value: cwd, disabled: ocupado, onChange: e => {
-      mostrar(null); local(e.target.value);
-    } }, h('option', { value: '' }, 'Escolha a pasta para vincular'),
-    ...locais.map(x => h('option', { key: x.caminho, value: x.caminho }, (x.codigo ? x.codigo + ' · ' : '') + x.nome + ' · ' + x.caminho)))),
-    dados?.conectado && h('div', null,
+  const base = modo === 'todos' ? port : dados;
+  const vinculadoAqui = !!aberta && !!cwd && vinc === aberta.codigo;
+  const alternar = (nome, valor) => h('button', { type: 'button', className: 'btn' + (modo === valor ? ' btn--primary' : ''), 'aria-pressed': modo === valor,
+    disabled: ocupado && modo !== valor, onClick: () => { if (modo !== valor) { falhou(''); mudarModo(valor); } } }, nome);
+  const visaoEste = dados?.conectado && h('div', null,
       p && h('section', null, h('h3', null, p.codigo + ' · ' + p.nome), h(Fases, { p, detectadas: analise?.etapas })),
       p && cwd && h(Etapas, { cwd, analise, ocupado, aoAnalisar: analisarAtividade, jaNaFila,
         aoAdicionar: id => executar('adicionarEtapa', cwd, id) }),
@@ -239,6 +296,42 @@ function Tela() {
             botao(x.codigo === p?.codigo ? 'Vinculado' : 'Vincular a ' + x.codigo,
               () => executar('vincular', cwd, x.codigo), !cwd || x.codigo === p?.codigo)), resumo(x))),
         botao('Anterior', () => pagina(pag - 1), !pag),
-        botao('Próxima', () => pagina(pag + 1), (pag + 1) * 6 >= dados.total))));
+        botao('Próxima', () => pagina(pag + 1), (pag + 1) * 6 >= dados.total)));
+  const visaoDetalhe = aberta && h('section', null,
+    h('header', null, botao('← Portfólio', () => { abrir(''); mostrarAberta(null); }), h('h3', null, aberta.codigo + ' · ' + aberta.nome),
+      vinculadoAqui ? h('span', { className: 'tas-chip' }, 'Vinculado a esta pasta')
+        : cwd && botao('Vincular a esta pasta', async () => { await executar('vincular', cwd, aberta.codigo); vinculado(aberta.codigo); })),
+    h('p', { className: 'tas-dica' }, vinculadoAqui ? 'Gantt do projeto vinculado.' : 'Somente leitura.' + (cwd ? ' Vincule a pasta escolhida para analisar atividade e propor mudanças.' : ' Escolha uma pasta acima para poder vincular; analisar atividade e propor mudanças exigem projeto local vinculado.')),
+    h(Fases, { p: aberta, detectadas: vinculadoAqui ? analise?.etapas : undefined }),
+    vinculadoAqui && h(Etapas, { cwd, analise, ocupado, aoAnalisar: analisarAtividade, jaNaFila: () => false,
+      aoAdicionar: id => executar('adicionarEtapa', cwd, id) }),
+    vinculadoAqui && h('p', { className: 'tas-dica' }, 'As propostas criadas aparecem em "Este projeto" > Revisar propostas.'));
+  const visaoPort = port?.conectado && (aberto ? visaoDetalhe : h('section', null,
+    h('h3', null, 'Portfólio · ' + port.total + (port.total === 1 ? ' projeto' : ' projetos')),
+    h('form', { onSubmit: e => { e.preventDefault(); buscarT(buscaT); paginaT(0); } },
+      h('input', { placeholder: 'Nome do projeto', 'aria-label': 'Buscar por nome', value: buscaT, onChange: e => digitarT(e.target.value) }),
+      h('button', { className: 'btn', disabled: ocupado }, 'Buscar'),
+      h('label', null, h('input', { type: 'checkbox', checked: soAtrasados, onChange: e => { atrasados(e.target.checked); paginaT(0); } }), ' Só atrasados'),
+      h('label', { title: port.meusDisponivel ? '' : 'Nenhuma fase sua indica o projeto; filtro ignorado.' },
+        h('input', { type: 'checkbox', checked: soMeus, onChange: e => { meus(e.target.checked); paginaT(0); } }), ' Só meus')),
+    soMeus && !port.meusDisponivel && h('p', { className: 'tas-dica' }, 'Não encontrei projetos ligados às suas fases abertas: o filtro "Só meus" foi ignorado.'),
+    ...(port.avisos || []).map(a => h('p', { key: a, role: 'status' }, a)),
+    h(LegendaPortfolio),
+    h(Portfolio, { d: port, aoAbrir: c => { falhou(''); abrir(c); } }),
+    botao('Anterior', () => paginaT(pagT - 1), !pagT),
+    botao('Próxima', () => paginaT(pagT + 1), (pagT + 1) * port.porPagina >= port.total)));
+  return h('div', { className: 'tas-painel' },
+    h('header', null, h('h2', null, 'Projetos TAS'),
+      h('div', { className: 'tas-modo', role: 'group', 'aria-label': 'Visão' }, alternar('Este projeto', 'este'), alternar('Todos os projetos', 'todos')),
+      botao('Atualizar', () => { forcar.current = true; mudar(v => v + 1); }),
+      base?.conectado && !trocando && botao('Trocar token', () => trocar(true)),
+      ocupado && h('span', { role: 'status' }, 'Consultando…')),
+    erro && h('p', { role: 'alert' }, erro),
+    base && (!base.conectado || trocando) && h(Conectar, { conectado: base.conectado, erro: base.conectado ? '' : base.erro, aoConectar: () => { trocar(false); forcar.current = true; mudar(v => v + 1); }, aoCancelar: base.conectado && (() => trocar(false)) }),
+    h('label', null, 'Projeto local ', h('select', { value: cwd, disabled: ocupado, onChange: e => {
+      mostrar(null); local(e.target.value);
+    } }, h('option', { value: '' }, 'Escolha a pasta para vincular'),
+    ...locais.map(x => h('option', { key: x.caminho, value: x.caminho }, (x.codigo ? x.codigo + ' · ' : '') + x.nome + ' · ' + x.caminho)))),
+    modo === 'este' ? visaoEste : visaoPort);
 }
 module.exports = { telas: { 'projetos-tas': Tela } };

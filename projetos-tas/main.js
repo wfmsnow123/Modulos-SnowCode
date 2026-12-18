@@ -3,6 +3,7 @@ const { randomUUID, createHash } = require('node:crypto');
 const { isDeepStrictEqual: igual } = require('node:util');
 const contrato = require('./contrato.json');
 const etapas = require('./etapas');
+const port = require('./portfolio');
 const host = 'projetostas.grupoom.com.br';
 const permissoes = { criar_fase: 'fase.criar', atualizar_fase: 'fase.editar',
   comentar: 'fase.comentar', atualizar_projeto: 'projeto.editar' };
@@ -10,6 +11,7 @@ const prj = /^PRJ-\d+$/, fase = /^F-\d+$/;
 const aberta = f => !['Finalizado', 'Rejeitado'].includes(f.status);
 const objeto = x => x && typeof x === 'object' && !Array.isArray(x);
 const LIMITE_COMMITS = 2000;
+const POR_PAGINA_PORTFOLIO = 8, SIMULTANEAS = 2;
 const SEM_TOKEN = 'Conecte com o seu token pessoal do TAS.';
 function exigir(ok, mensagem) { if (!ok) throw new Error(mensagem); }
 
@@ -280,6 +282,43 @@ async function ativar(snow) {
       const projetos = await Promise.all(itens.map(async p => ({ ...p, wsjf: p.wsjf || (await projeto(p.codigo)).wsjf })));
       return { ...st, detalhe, projetos, total: lista.length, fila: fila.filter(i => i.origem === cwd)
         .map(i => ({ ...publico(i), habilitado: i.codigo === codigo && permitido(i, st.capabilities) && i.dono === assinatura })) };
+    },
+    // Portfólio: uma barra por projeto ativo. A lista (1 requisição, em cache) já filtra/pagina; o detalhe
+    // (fases, para as datas) só é lido dos projetos da página e só quando a lista não traz início e fim.
+    portfolio: async (q = '', pagina = 0, opcoes = {}, atualizar = false) => {
+      if (atualizar) cache.clear();
+      const st = await status();
+      if (!st.conectado) return st;
+      const hoje = etapas.dia(Date.now());
+      const lista = (await api('/projetos?ativos=1&q=' + encodeURIComponent(q))).projetos;
+      let meus = null, meusDisponivel = true;
+      if (opcoes?.meus) {
+        meus = port.codigosMeus((await api('/fases?minhas=1&abertas=1')).fases);
+        meusDisponivel = meus.size > 0;
+        if (!meusDisponivel) meus = null;
+      }
+      const filtrada = port.filtrar(lista, { atrasados: !!opcoes?.atrasados, meus, hoje });
+      const n = Math.max(0, Math.min(Number.isInteger(pagina) ? pagina : 0, Math.ceil(filtrada.length / POR_PAGINA_PORTFOLIO) - 1));
+      const itens = filtrada.slice(n * POR_PAGINA_PORTFOLIO, (n + 1) * POR_PAGINA_PORTFOLIO);
+      const barras = new Array(itens.length);
+      const avisos = [];
+      let parar = false;
+      for (let i = 0; i < itens.length && !parar; i += SIMULTANEAS) {
+        await Promise.all(itens.slice(i, i + SIMULTANEAS).map(async (p, j) => {
+          let fases = p.fases;
+          if (!port.temDatas(p) && !fases) {
+            try { fases = (await projeto(p.codigo)).fases; }
+            catch (e) {
+              if (/^429/.test(e.message)) parar = true;
+              if (!avisos.includes(e.message)) avisos.push(e.message);
+            }
+          }
+          barras[i + j] = { ...port.barra(p, fases, hoje), semDetalhe: !port.temDatas(p) && !fases };
+        }));
+      }
+      for (let i = 0; i < itens.length; i++) barras[i] ||= { ...port.barra(itens[i], null, hoje), semDetalhe: true };
+      if (barras.some(b => b.semDetalhe) && !avisos.length) avisos.push('Alguns projetos ficaram sem datas.');
+      return { ...st, hoje, barras, total: filtrada.length, pagina: n, porPagina: POR_PAGINA_PORTFOLIO, avisos, meusDisponivel };
     },
     // Etapas detectadas: lê o git do projeto local e compara com as fases do TAS. Só calcula; nada vai ao TAS daqui.
     analisar: async (cwd, opcoes = {}) => {

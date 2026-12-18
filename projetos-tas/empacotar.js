@@ -6,7 +6,7 @@ const crypto = require('crypto');
 const RAIZ = __dirname;
 const SNOW = process.env.SNOWCODE_DIR || path.join(RAIZ, '..', 'SnowCode');
 const { zipSync } = require(require.resolve('fflate', { paths: [SNOW, RAIZ] }));
-const ARQUIVOS = ['module.json', 'main.js', 'renderer.js', 'renderer.css', 'contrato.json', 'etapas.js'];
+const ARQUIVOS = ['module.json', 'main.js', 'renderer.js', 'renderer.css', 'contrato.json', 'etapas.js', 'portfolio.js'];
 
 function empacotar() {
   const arqMan = path.join(RAIZ, 'module.json');

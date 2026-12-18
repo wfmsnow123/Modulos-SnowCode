@@ -61,4 +61,12 @@
 .tas-vazio,.tas-dica { opacity:.75; font-size:.9em; margin:4px 0 }
 .tas-etapas form { margin:8px 0 }
 .tas-etapa { border-left:3px dashed var(--accent-text,#4fc3b8); padding-left:12px !important; margin:10px 0 }
+/* Portfólio */
+.tas-modo { display:inline-flex; gap:0 }
+.tas-modo .btn + .btn { margin-left:-1px }
+.tas-nome--abrir { background:none; border:0; color:inherit; font:inherit; text-align:left; cursor:pointer; padding:4px 0 }
+.tas-nome--abrir:hover b,.tas-nome--abrir:focus-visible b { text-decoration:underline }
+.tas-prog { position:absolute; left:0; top:0; bottom:0; background:rgba(255,255,255,.34); border-right:2px solid rgba(255,255,255,.7) }
+.tas-barra em { position:relative }
+.tas-amostra--prog { background:linear-gradient(90deg,rgba(255,255,255,.55) 50%,var(--tas-espera) 50%) }
 @media (max-width:720px) { .tas-linha-gantt { grid-template-columns:110px minmax(420px,1fr) } }
