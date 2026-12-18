@@ -133,8 +133,14 @@ function Config({ estado, setEstado }) {
 
 function Tela() {
   const [estado, setEstado] = useEstado();
-  const puxar = useCallback(() => invoke('he:puxar').then((e) => { setEstado(e); if (e.erro) notificar(e.erro, 'erro'); }, (e) => notificar(limparErro(e), 'erro')), [setEstado]);
+  const [clicou, setClicou] = useState(false);
+  const puxar = useCallback(() => {
+    setClicou(true);
+    return invoke('he:puxar').then((e) => { setEstado(e); notificar(e.erro || 'Marcações atualizadas.', e.erro ? 'erro' : 'ok'); }, (e) => notificar(limparErro(e), 'erro'))
+      .finally(() => setClicou(false));
+  }, [setEstado]);
   if (!estado) return h('div', { className: 'vazio' }, ic('loading codicon-modifier-spin'));
+  const atualizando = clicou || estado.puxando;
   const hoje = estado.dias.find((d) => d.hoje);
   const semHE = estado.dias.filter((d) => d.he50 + d.he100 > 0 && !d.solicitado && !d.hoje);
   const bancoPeriodo = estado.dias.reduce((s, d) => s + (d.hoje || d.incompleto ? 0 : d.banco), 0);
@@ -145,8 +151,9 @@ function Tela() {
       h('div', { className: 'acoes' },
         h('button', { className: 'btn', onClick: () => invoke('sistema:abrirExterno', estado.urlPontoWeb) }, ic('link-external'), ' Ponto Web'),
         estado.urlSolicitacao ? h('button', { className: 'btn', onClick: () => invoke('sistema:abrirExterno', estado.urlSolicitacao) }, ic('link-external'), ' Solicitar HE') : null,
-        h('button', { className: 'btn btn--primary', disabled: estado.puxando || !estado.temLogin, onClick: puxar }, ic(estado.puxando ? 'loading codicon-modifier-spin' : 'sync'), ' Puxar'))),
-    h('div', { className: 'tela-corpo he-corpo' },
+        h('button', { className: 'btn btn--primary', disabled: atualizando || !estado.temLogin, onClick: puxar, 'aria-busy': atualizando }, ic(atualizando ? 'sync codicon-modifier-spin' : 'sync'), atualizando ? ' Atualizando…' : ' Puxar'))),
+    atualizando ? h('div', { className: 'he-progresso', role: 'status', 'aria-label': 'Atualizando marcações' }, h('span')) : null,
+    h('div', { className: 'tela-corpo he-corpo' + (atualizando ? ' he-atualizando' : '') },
       estado.erro ? h('div', { className: 'cartao he-erro' }, ic('error'), ' ', estado.erro) : null,
       !estado.erro && estado.erroPortal ? h('div', { className: 'cartao he-erro' }, ic('warning'), ' Portal: ', estado.erroPortal) : null,
       !estado.temLogin ? h(Login, { onSalvo: setEstado }) : null,

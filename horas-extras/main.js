@@ -445,6 +445,7 @@ async function ativar(snow, { agora: relogioFn = () => new Date() } = {}) {
   async function puxar(motivo) {
     if (puxando) return puxando;
     puxando = (async () => {
+      await null; // deixa "puxando" atribuído antes de avisar a tela
       avisar();
       try {
         const lista = await cliente.marcacoesDeHoje();
