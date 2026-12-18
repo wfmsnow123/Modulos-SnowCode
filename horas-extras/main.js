@@ -24,6 +24,7 @@ const JORNADA = 8 * 60 + 48; // 8h48 de segunda a sexta
 const BANCO_MAX_DIA = 72; // até a 10ª hora (1h12) vai para o banco; acima é HE 50%
 const CORTE_MADRUGADA = 5 * 60; // marcação antes das 05:00 fecha a jornada do dia anterior
 const DIAS_GUARDADOS = 90;
+const DIAS_PORTAL = 35; // janela reconferida no portal a cada leitura
 const HORARIOS = [12, 18]; // leituras automáticas (além da abertura)
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -204,6 +205,14 @@ function unir(a = [], b = []) {
   return out;
 }
 
+// batidas do portal (fonte oficial) substituem as lidas no Ponto Web: batida desconsiderada sai, ajuste do RH entra.
+// Ficam as batidas informadas à mão e, se o dia ficar ímpar, a saída depois da meia-noite que o portal ainda não processou.
+function conciliar(reg, portal) {
+  let novas = unir(portal, reg.manuais || []);
+  if (novas.length % 2 === 1) novas = unir(novas, (reg.marcas || []).filter((x) => x >= 1440));
+  return novas;
+}
+
 // ---------- portal (Marcação Ponto do mês: confirma os dias passados) ----------
 const BASE_PORTAL = '/PORTAL-PRD/OPUS/Forms/';
 const PAGINA_MARCACOES = 'HPonto2MarcacoesIndiv.aspx';
@@ -379,16 +388,16 @@ async function ativar(snow, { agora: relogioFn = () => new Date() } = {}) {
   });
   const avisar = () => snow.enviar('he:mudou', estado()).catch(() => {});
 
-  // dias passados ainda não conferidos no portal (o dia anterior aparece lá por volta do meio-dia)
+  // dias passados a conferir no portal (o dia anterior aparece lá por volta do meio-dia). Todos os dias da janela,
+  // inclusive sábado/domingo sem leitura do Ponto Web e dias já conferidos: o RH ajusta batidas dias depois.
   function diasAConferir() {
     const { hoje, h } = agora();
     const ontem = somaDias(hoje, -1);
     const lista = [];
-    for (let i = 1; i <= 7; i++) {
+    for (let i = 1; i <= DIAS_PORTAL; i++) {
       const d = somaDias(hoje, -i);
       if (d === ontem && h < 12) continue;
-      if (cfg.dias[d]?.conferido && cfg.dias[d].marcas.length % 2 === 0) continue;
-      if (regras.ehUtil(d) || cfg.dias[d]?.marcas?.length) lista.push(d);
+      lista.push(d);
     }
     return lista;
   }
@@ -405,10 +414,11 @@ async function ativar(snow, { agora: relogioFn = () => new Date() } = {}) {
       let n = 0;
       for (const d of pendentes) {
         const marcas = lidos[d];
-        if (!marcas) continue;
+        if (!marcas || (!marcas.length && !cfg.dias[d])) continue; // dia sem batida e sem leitura: nada a guardar
         const reg = (cfg.dias[d] ||= { marcas: [] });
-        // junta com o que o Ponto Web leu: o portal demora a processar a saída depois da meia-noite
-        if (marcas.length) { reg.marcas = unir(reg.marcas, marcas); reg.conferido = reg.marcas.length % 2 === 0; if (reg.conferido) n++; }
+        if (marcas.length) {
+          reg.marcas = conciliar(reg, marcas); reg.conferido = reg.marcas.length % 2 === 0; if (reg.conferido) n++;
+        }
         else if (d < ontem) { if (!reg.marcas.length) delete cfg.dias[d]; else reg.conferido = true; } // dia sem batida (folga/feriado)
       }
       st.erro = ''; st.bloqueadoEm = null; st.lido = Date.now();
@@ -514,4 +524,4 @@ async function ativar(snow, { agora: relogioFn = () => new Date() } = {}) {
   snow.aoFechar(() => { for (const t of timers) clearTimeout(t); });
 }
 
-module.exports = { ativar, _interno: { criarRegras, calcular, juntar, criarCliente, textoHE, PERMITIDAS, PERMITIDAS_PORTAL, lerTabelaPortal, unir, competenciaSelecionada, camposOcultos } };
+module.exports = { ativar, _interno: { criarRegras, calcular, juntar, criarCliente, textoHE, PERMITIDAS, PERMITIDAS_PORTAL, lerTabelaPortal, unir, conciliar, competenciaSelecionada, camposOcultos } };

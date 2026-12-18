@@ -213,3 +213,18 @@ test('unir: batida do Ponto Web que o portal ainda não processou não se perde'
   assert.deepEqual(I.unir([t('10:02'), 1440 + t('00:17')], [t('10:02'), t('14:54'), t('15:56')]), [t('10:02'), t('14:54'), t('15:56'), 1440 + t('00:17')]);
   assert.deepEqual(I.unir([t('08:00')], [t('08:01')]), [t('08:00')], 'mesma batida com 1 min de diferença');
 });
+
+test('conciliar: portal substitui o Ponto Web (desconsiderada sai, ajuste entra), mantém manual e madrugada pendente', () => {
+  // 08/12: 08:34 desconsiderada no portal
+  assert.deepEqual(I.conciliar({ marcas: [t('08:25'), t('08:34'), t('13:11'), t('13:54'), t('17:22')] }, [t('08:25'), t('13:11'), t('13:54'), t('17:22')]),
+    [t('08:25'), t('13:11'), t('13:54'), t('17:22')]);
+  // 07/12: 14:00 incluída depois pelo RH
+  assert.deepEqual(I.conciliar({ marcas: [t('08:08'), t('12:57'), t('20:20')] }, [t('08:08'), t('12:57'), t('14:00'), t('20:20')]),
+    [t('08:08'), t('12:57'), t('14:00'), t('20:20')]);
+  // batida manual fica
+  assert.deepEqual(I.conciliar({ marcas: [t('09:03'), t('12:07'), t('13:34'), t('18:14')], manuais: [t('18:14')] }, [t('09:03'), t('12:07'), t('13:34')]),
+    [t('09:03'), t('12:07'), t('13:34'), t('18:14')]);
+  // saída depois da meia-noite ainda não processada pelo portal
+  assert.deepEqual(I.conciliar({ marcas: [t('10:02'), 1440 + t('00:17')] }, [t('10:02'), t('14:54'), t('15:56')]),
+    [t('10:02'), t('14:54'), t('15:56'), 1440 + t('00:17')]);
+});
