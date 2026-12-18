@@ -228,3 +228,23 @@ test('conciliar: portal substitui o Ponto Web (desconsiderada sai, ajuste entra)
   assert.deepEqual(I.conciliar({ marcas: [t('10:02'), 1440 + t('00:17')] }, [t('10:02'), t('14:54'), t('15:56')]),
     [t('10:02'), t('14:54'), t('15:56'), 1440 + t('00:17')]);
 });
+
+test('termo aditivo: 42h desde 01/12/2026, 40h desde 01/10/2027, sem compensação do sábado', () => {
+  const R = I.criarRegras(() => []);
+  assert.equal(R.tipo('2026-11-30').previsto, 528, 'até 30/11 ainda é 8h48');
+  assert.equal(R.tipo('2026-12-01').previsto, 504, 'desde 01/12 é 8h24');
+  assert.equal(R.tipo('2027-09-30').previsto, 504);
+  assert.equal(R.tipo('2027-10-01').previsto, 480, 'desde 01/10/2027 é 8h');
+  // 16/12: 09:11-15:30 + 17:09-21:10 = 10h20 -> banco 1h36, HE 0h20 a partir de 20:50
+  const d = I.calcular('2026-12-16', [t('09:11'), t('15:30'), t('17:09'), t('21:10')], R);
+  assert.equal(d.banco, 96); assert.equal(d.he50, 20);
+  assert.equal(I.textoHE(d), '16/12/2026 20:50 → 16/12/2026 21:10 (00:20)');
+  assert.equal(I.calcular('2026-12-17', [t('08:36'), t('12:00'), t('13:30'), t('18:30')], R).banco, 0, 'horário de referência zera o banco');
+  // 40h: banco até 2h, HE acima da 10ª hora
+  const q = I.calcular('2027-10-05', [t('08:00'), t('12:00'), t('13:00'), t('19:30')], R);
+  assert.equal(q.banco, 120); assert.equal(q.he50, 30);
+  // sem compensação do sábado: dia depois de feriado não aumenta
+  assert.equal(R.tipo('2026-12-28').previsto, 504, 'segunda depois de 25/12 (sexta)');
+  assert.equal(R.tipo('2027-01-04').previsto, 504, 'segunda depois de 01/01 (sexta)');
+  assert.equal(I.criarRegras(() => ['2027-01-20']).tipo('2027-01-21').previsto, 504, 'quinta depois de feriado na quarta');
+});

@@ -20,8 +20,16 @@ const PERMITIDAS = new Set([
 const SESSAO = 'pontoweb';
 
 // ---------- regras (manual GOM MAN-04B) ----------
-const JORNADA = 8 * 60 + 48; // 8h48 de segunda a sexta
-const BANCO_MAX_DIA = 72; // até a 10ª hora (1h12) vai para o banco; acima é HE 50%
+// escalas (seg a sex). Até a 10ª hora vai para o banco; acima é HE 50%.
+// Termo aditivo (EC 141/2026): 42h desde 01/12/2026 (cláusula 2ª: antecipada ao início da competência), 40h desde
+// 01/10/2027 (cláusula 4ª). O acordo de compensação do sábado era da escala de 44h e acabou com ela (cláusula 7ª).
+const ESCALAS = [
+  { desde: '0000-00-00', jornada: 8 * 60 + 48, rotulo: '44h', compensaSabado: true },
+  { desde: '2026-12-01', jornada: 8 * 60 + 24, rotulo: '42h', compensaSabado: false },
+  { desde: '2027-10-01', jornada: 8 * 60, rotulo: '40h', compensaSabado: false },
+];
+const JORNADA_MAX = 10 * 60;
+const escalaDe = (dia) => ESCALAS.filter((e) => e.desde <= dia).pop();
 const CORTE_MADRUGADA = 5 * 60; // marcação antes das 05:00 fecha a jornada do dia anterior
 const DIAS_GUARDADOS = 90;
 const DIAS_PORTAL = 35; // janela reconferida no portal a cada leitura
@@ -62,20 +70,23 @@ function criarRegras(extras = () => []) {
     if (ehFeriado(s)) return { tipo: 'feriado', previsto: 0 };
     if (w === 0) return { tipo: 'domingo', previsto: 0 };
     if (w === 6) return { tipo: 'sabado', previsto: 0 };
-    let previsto = JORNADA;
-    // feriado em dia de semana: os 48 min não trabalhados descontam no próximo dia útil (ex.: 9h36)
+    const { jornada, compensaSabado } = escalaDe(s);
+    // só na escala de 44h: os 48 min diários compensavam o sábado
+    const extra = compensaSabado ? jornada - 8 * 60 : 0;
+    let previsto = jornada;
+    // feriado em dia de semana: a compensação não trabalhada desconta no próximo dia útil (ex.: 9h36 na de 44h)
     let ant = somaDias(s, -1);
     while ([0, 6].includes(deIso(ant).getDay())) ant = somaDias(ant, -1);
-    while (ehFeriado(ant) && ![0, 6].includes(deIso(ant).getDay())) { previsto += 48; ant = somaDias(ant, -1); }
-    // semana com feriado no sábado: os 48 min diários viram crédito (jornada de 8h)
-    if (ehFeriado(somaDias(s, 6 - w))) previsto -= 48;
-    return { tipo: 'util', previsto };
+    while (ehFeriado(ant) && ![0, 6].includes(deIso(ant).getDay())) { previsto += extra; ant = somaDias(ant, -1); }
+    // semana com feriado no sábado: a compensação diária vira crédito (jornada de 8h)
+    if (ehFeriado(somaDias(s, 6 - w))) previsto -= extra;
+    return { tipo: 'util', previsto, bancoMax: JORNADA_MAX - jornada };
   }
   return { ehFeriado, ehUtil, proximoUtil, tipo };
 }
 
 function calcular(diaIso, marcas, regras, agoraMin) {
-  const { tipo, previsto } = regras.tipo(diaIso);
+  const { tipo, previsto, bancoMax } = regras.tipo(diaIso);
   const m = [...marcas].sort((a, b) => a - b);
   const aberto = m.length % 2 === 1;
   const pares = [];
@@ -88,7 +99,7 @@ function calcular(diaIso, marcas, regras, agoraMin) {
   };
   const r = { dia: diaIso, tipo, previsto, marcas: m, aberto, trabalhado, banco: 0, he50: 0, he100: 0, inicioHE: null, fimHE: null };
   if (tipo === 'util') {
-    const limite = previsto + BANCO_MAX_DIA;
+    const limite = previsto + bancoMax;
     r.banco = Math.min(trabalhado, limite) - previsto;
     r.he50 = Math.max(0, trabalhado - limite);
     r.limite = limite;
@@ -524,4 +535,4 @@ async function ativar(snow, { agora: relogioFn = () => new Date() } = {}) {
   snow.aoFechar(() => { for (const t of timers) clearTimeout(t); });
 }
 
-module.exports = { ativar, _interno: { criarRegras, calcular, juntar, criarCliente, textoHE, PERMITIDAS, PERMITIDAS_PORTAL, lerTabelaPortal, unir, conciliar, competenciaSelecionada, camposOcultos } };
+module.exports = { ativar, _interno: { ESCALAS, escalaDe, criarRegras, calcular, juntar, criarCliente, textoHE, PERMITIDAS, PERMITIDAS_PORTAL, lerTabelaPortal, unir, conciliar, competenciaSelecionada, camposOcultos } };

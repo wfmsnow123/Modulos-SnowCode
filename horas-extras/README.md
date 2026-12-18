@@ -9,8 +9,8 @@ Este módulo lê as marcações do **Ponto Web (Humanus)** com o seu login. Ele 
 - **Confere os dias passados no portal** (Marcação Ponto, mesmo login): o dia anterior aparece lá por volta do meio-dia e substitui o que foi lido no Ponto Web (batida desconsiderada sai, ajuste do RH entra). A cada leitura o módulo reconfere os últimos 35 dias, inclusive sábados e domingos. Dia conferido ganha um ✓.
 - **Lê as marcações** ao abrir o SnowCode, às 12h, às 18h e quando você clica em **Puxar**. O Ponto Web mostra só o dia de hoje, por isso o módulo guarda cada leitura. Uma marcação antes das 05:00 fecha o dia anterior.
 - **Calcula cada dia:**
-  - A jornada é de 8h48, ou 9h36 no dia útil depois de um feriado.
-  - O que passar da jornada até a 10ª hora vai para o banco.
+  - Jornada pelo termo aditivo (EC 141/2026): 8h24 desde 01/12/2026 (42h), 8h desde 01/10/2027 (40h). Até 30/11/2026 era 8h48 (44h), com a compensação do sábado: o dia útil depois de um feriado tinha 9h36. Essa compensação acabou junto com a escala de 44h.
+  - O que passar da jornada até a 10ª hora vai para o banco (até 1h36 por dia na de 42h, 2h na de 40h).
   - Acima disso é HE 50%.
   - Domingo e feriado contam como HE 100%.
   - No sábado, 1h vale 1h30 de banco.

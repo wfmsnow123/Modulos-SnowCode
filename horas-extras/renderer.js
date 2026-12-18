@@ -161,7 +161,7 @@ function Tela() {
         h('table', null,
           h('thead', null, h('tr', null, ['Dia', 'Marcações', 'Trabalhado', 'Banco', 'HE', 'Período da HE (clique copia)', 'Motivo', 'Solicitação'].map((t) => h('th', { key: t }, t)))),
           h('tbody', null, estado.dias.map((d) => h(Dia, { key: d.dia, d, setEstado }))))) : h('p', { className: 'dica' }, 'Nenhum dia guardado ainda. O Ponto Web só mostra o dia de hoje: o módulo lê ao abrir, às 12h, às 18h e quando você aperta Puxar.'),
-      h('p', { className: 'dica' }, 'Jornada 8h48 (seg–sex). Até a 10ª hora vai para o banco; acima é HE 50%, que precisa ser solicitada até o próximo dia útil. Domingo/feriado: HE 100%. Sábado: 1h vale 1h30 de banco.'),
+      h('p', { className: 'dica' }, 'Jornada 8h24 (seg–sex, 42h desde 01/12/2026; até 30/11 era 8h48; 8h a partir de 01/10/2027). Até a 10ª hora vai para o banco (até 1h36/dia); acima é HE 50%, que precisa ser solicitada até o próximo dia útil. Domingo/feriado: HE 100%. Sábado: 1h vale 1h30 de banco.'),
       h(Config, { estado, setEstado })));
 }
 
