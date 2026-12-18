@@ -12,6 +12,18 @@ A IA usa `tas_ver_projeto`, `tas_buscar_fases`, `tas_listar_rascunhos` e `tas_pr
 
 Listas aceitam adicionar, remover e substituir. Também há criar_fase, comentar e atualizar_projeto. Revise o corpo de cada requisição na tela antes de aprovar. Em conflito sem alteração dos campos, o módulo tenta uma vez com a nova versão. Se houver divergência, revise a diferença. Para envios incertos, clique em **Conferir no TAS**. Compare possíveis duplicatas no painel antes de confirmar. A API não oferece exclusão.
 
+## Linha do tempo e etapas detectadas
+
+Com o projeto vinculado, a tela mostra um resumo (progresso, fases finalizadas/total, atrasadas) e uma linha do tempo das fases: barras por início e fim, cor por status, marcador de **hoje**, contorno vermelho para atrasada, base escura para caminho crítico e listras para bloqueada. Fases sem início ou fim aparecem numa lista à parte.
+
+**Analisar atividade** lê o histórico do Git do projeto local (canal `git:log`, últimos 2000 commits, merges ignorados), no período informado ou, por padrão, desde o início da fase mais antiga (90 dias se nenhuma tiver data). A IA (`ia.redigir`) agrupa os commits em etapas; sem IA, ou se ela responder fora do formato, o módulo agrupa por intervalo de 7 dias sem commits. Cada etapa é casada com uma fase pelo código `F-nnn` na mensagem do commit ou pelas palavras do título (mais a sobreposição de datas). A atividade aparece tracejada no Gantt.
+
+- Etapa que casa com fase finalizada (ou encerrada há 7+ dias) e a fase sem data ou com datas a mais de 3 dias de diferença: sugere `atualizar_fase` com início = 1º commit e fim = último.
+- Etapa sem fase (2+ commits): sugere `criar_fase` com título, descrição (resumo dos commits), datas e status Finalizado se encerrada (senão Em desenvolvimento).
+- **Adicionar à fila** só cria o rascunho; o envio continua exigindo aprovação item a item em **Revisar propostas**.
+
+Permissões novas: `nucleo:git:log` (ler o histórico) e `ia` (agrupar e titular as etapas). O texto dos assuntos dos commits vai à IA instalada; use o período e o botão só em projetos em que isso é aceitável.
+
 ## Pacote e instalação
 
 Com Node.js e `SNOWCODE_DIR` apontando para o clone do SnowCode com dependências instaladas, rode `node --test` e `node empacotar.js`. Também é possível instalar `fflate@0.8.3` localmente para empacotar. O teste de integração usa o clone e rede simulada.

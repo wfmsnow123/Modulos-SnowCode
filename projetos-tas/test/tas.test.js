@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
 const { ativar } = require('../main');
+const E = require('../etapas');
 const cwd = '/local';
 const codigo = 'PRJ-123';
 const caps = ['fase.editar','fase.criar','fase.comentar','projeto.editar'];
@@ -13,7 +14,7 @@ async function ambiente() {
   const canais = {}, mcp = {}, arquivos = {}, eventos = [], config = {};
   const projeto = { codigo, versao: 1, progresso: 0.5, fases: [], wsjf: { score: 2 } };
   const fase = { codigo: 'F-123', projeto: { codigo }, titulo: 'Antes', versao: 1, responsaveis: ['Ana'], comentarios: [] };
-  const a = { projeto, fase, mcp, arquivos, eventos, config, canais, escritas: [], leituras: [], caps: [...caps], token: 'dpj_simulado' };
+  const a = { projeto, fase, mcp, arquivos, eventos, config, canais, escritas: [], leituras: [], chamadas: [], prompts: [], commits: [], caps: [...caps], token: 'dpj_simulado' };
   await ativar({
     handle: (n, fn) => { canais[n.slice(4)] = fn; },
     ferramenta: (d, fn) => { mcp[d.name] = fn; },
@@ -21,6 +22,8 @@ async function ambiente() {
     enviar: async n => eventos.push(n),
     config: { get: k => config[k], set: (k, v) => { config[k] = structuredClone(v); } },
     projetos: { ler: c => arquivos[c], gravar: (c, v) => { arquivos[c] = v; } },
+    chamar: async (canal, ...args) => { a.chamadas.push([canal, ...args]); if (a.gitErro) throw new Error(a.gitErro); return a.commits; },
+    ia: { redigir: async p => { a.prompts.push(p); if (a.iaErro) throw new Error('sem IA'); return { texto: a.iaTexto }; } },
     credencial: async k => k === 'tas.token' ? a.token : null,
     salvarCredencial: async (k, v, meta) => { a.salvo = { k, v, meta }; a.token = v; },
     apagarCredencial: async k => { if (k === 'tas.token') a.token = null; },
@@ -171,4 +174,108 @@ test('processo e política do SnowCode com cofre e rede simulados', { skip: !pro
   await canais['tas:vincular'](pasta, codigo);
   assert.equal(JSON.parse(fs.readFileSync(path.join(pasta, '.snow/tas.json'))).codigo, codigo);
   assert.match(await canais['tas:linhaPrompt'](pasta), /100%/);
+});
+
+// ---------- etapas detectadas ----------
+const ms = (iso, h = 12) => Date.parse(iso + 'T' + String(h).padStart(2, '0') + ':00:00-03:00');
+const commit = (iso, assunto, extra = {}) => ({ hash: iso + assunto, data: ms(iso), assunto, pais: ['p'], ...extra });
+const historico = [
+  commit('2026-10-01', 'feat(login): tela de login'), commit('2026-10-02', 'feat(login): validação de senha'), commit('2026-10-04', 'fix: login com token'),
+  commit('2026-10-20', 'feat: relatório mensal de vendas'), commit('2026-10-22', 'feat: exportar relatório em PDF'),
+  commit('2026-11-10', 'chore: ajuste isolado'),
+  commit('2026-12-14', 'feat: painel novo'), commit('2026-12-15', 'feat: painel gráficos'),
+  commit('2026-12-05', 'Merge branch main', { pais: ['a', 'b'] })
+];
+test('agrupar: separa por intervalo, ignora merges e ordena', () => {
+  const g = E.agrupar(historico);
+  assert.deepEqual(g.map(e => [e.inicio, e.fim, e.commits]), [['2026-10-01', '2026-10-04', 3], ['2026-10-20', '2026-10-22', 2], ['2026-11-10', '2026-11-10', 1], ['2026-12-14', '2026-12-15', 2]]);
+  assert.equal(g[0].titulo, 'Tela de login');
+  assert.equal(E.agrupar([]).length, 0);
+  assert.equal(E.agrupar([{ data: NaN, assunto: 'x' }, null]).length, 0);
+  assert.equal(E.agrupar(historico, { lacunaDias: 40 }).length, 1);
+});
+test('casar: por título, por código F-nnn, um-para-um', () => {
+  const fases = [{ codigo: 'F-1', titulo: 'Login do sistema' }, { codigo: 'F-2', titulo: 'Qualquer coisa' }, { codigo: 'F-3', titulo: 'Relatório mensal' }];
+  const c = E.casar(E.agrupar(historico), fases);
+  assert.deepEqual(c.map(e => e.fase), ['F-1', 'F-3', null, null]);
+  const porCodigo = E.casar(E.agrupar([commit('2026-10-01', 'feat: coisa F-2'), commit('2026-10-02', 'mais coisa')]), fases);
+  assert.equal(porCodigo[0].fase, 'F-2');
+  const duas = E.casar(E.agrupar([commit('2026-10-01', 'login a'), commit('2026-10-02', 'login b'), commit('2026-10-20', 'login c'), commit('2026-10-21', 'login d')]), [fases[0]]);
+  assert.equal(duas.filter(e => e.fase).length, 1);
+  assert.equal(E.pontuar(E.agrupar(historico)[3], { codigo: 'F-9', titulo: 'Fase' }), 0);
+});
+test('proposta: criar, atualizar, aguardar e nada a fazer', () => {
+  const hoje = '2026-12-17', [login, rel, isolado, painel] = E.agrupar(historico);
+  const criar = E.proposta(rel, null, hoje);
+  assert.equal(criar.tipo, 'criar_fase');
+  assert.deepEqual([criar.campos.inicio, criar.campos.fim, criar.campos.status], ['2026-10-20', '2026-10-22', 'Finalizado']);
+  assert.match(criar.campos.descricao, /2 commits[\s\S]*- Feat: relatório|- feat: relatório mensal/);
+  assert.equal(E.proposta(painel, null, hoje).campos.status, 'Em desenvolvimento');
+  assert.match(E.proposta(isolado, null, hoje).motivo, /Poucos commits/);
+  assert.deepEqual(E.proposta(login, { codigo: 'F-1', status: 'Finalizado', inicio: '', fim: null }, hoje),
+    { tipo: 'atualizar_fase', alvo: 'F-1', campos: { inicio: '2026-10-01', fim: '2026-10-04' }, motivo: 'Fase sem data completa no TAS.' });
+  assert.deepEqual(E.proposta(login, { codigo: 'F-1', status: 'Em desenvolvimento', inicio: '2026-10-01', fim: '2026-11-30' }, hoje).campos, { fim: '2026-10-04' });
+  assert.match(E.proposta(painel, { codigo: 'F-4', status: 'Em desenvolvimento', inicio: null, fim: null }, hoje).motivo, /andamento/);
+  assert.equal(E.proposta(painel, { codigo: 'F-4', status: 'Finalizado', inicio: '2026-12-13', fim: '2026-12-16' }, hoje).tipo, undefined);
+  assert.equal(E.proposta(login, { codigo: 'F-1', status: 'Finalizado', inicio: '2026-10-02', fim: '2026-10-06' }, hoje).tipo, undefined);
+});
+test('IA: prompt, resposta válida, blocos esquecidos e resposta inválida', () => {
+  const listas = E.blocos(historico, E.PADROES.lacunaBlocosDias);
+  assert.match(E.promptIA(listas), /\[0\] 2026-10-01 a 2026-10-04 \(3 commits\)/);
+  const ok = E.etapasDeIA(listas, 'Claro!\n```json\n[{"titulo":"Relatórios","descricao":"Vendas","blocos":[1]},{"titulo":"Acesso","blocos":[0]}]\n```');
+  assert.deepEqual(ok.map(e => [e.titulo, e.fonte]), [['Acesso', 'ia'], ['Relatórios', 'ia'], ['Ajuste isolado', 'heuristica'], ['Painel novo', 'heuristica']]);
+  assert.equal(E.etapasDeIA(listas, '[{"titulo":"x","blocos":[0,1]}]')[0].fim, '2026-10-22');
+  for (const ruim of ['', 'sem json', '[]', '[{"titulo":"x","blocos":[99]}]', '[{"titulo":"x","blocos":[0]},{"titulo":"y","blocos":[0]}]', '[{"blocos":[0]}]'])
+    assert.equal(E.etapasDeIA(listas, ruim), null);
+});
+test('desde: fase mais antiga ou 90 dias; período explícito vence', () => {
+  assert.equal(E.desde([{ inicio: '2026-09-01' }, { inicio: '2026-07-05' }, { inicio: null }], '2026-12-17'), '2026-07-05');
+  assert.equal(E.desde([{ inicio: null }], '2026-12-17'), '2026-09-18');
+  assert.equal(E.desde([{ inicio: '2026-07-05' }], '2026-12-17', { dias: 30 }), '2026-11-17');
+});
+test('analisar (canal): lê git:log, usa a IA, propõe só na fila e nunca escreve no TAS', async () => {
+  const a = await ambiente();
+  a.projeto.fases = [{ codigo: 'F-1', titulo: 'Login do sistema', status: 'Finalizado', inicio: null, fim: null }];
+  a.commits = historico;
+  a.iaTexto = JSON.stringify([{ titulo: 'Login', blocos: [0] }, { titulo: 'Relatórios de vendas', descricao: 'PDF e mensal', blocos: [1] }]);
+  const r = await a.canais.analisar(cwd, { dias: 3650 });
+  assert.deepEqual(a.chamadas[0].slice(0, 2), ['git:log', cwd]);
+  assert.equal(r.usouIA, true);
+  assert.equal(a.prompts.length, 1);
+  assert.equal(r.etapas[0].fase, 'F-1');
+  assert.equal(r.etapas[0].sugestao.tipo, 'atualizar_fase');
+  assert.equal(r.etapas[1].sugestao.tipo, 'criar_fase');
+  assert.equal(a.escritas.length, 0);
+  // casa com a fase (rascunho atualizar_fase) e cria fase nova, sem enviar
+  const f = a.fase; f.codigo = 'F-1'; f.versao = 4;
+  a.projeto.fases[0].versao = 4;
+  const x = await a.canais.adicionarEtapa(cwd, r.etapas[0].id);
+  assert.deepEqual([x.tipo, x.estado, x.corpo.inicio, x.corpo.fim, x.corpo.versao], ['atualizar_fase', 'rascunho', '2026-10-01', '2026-10-04', 4]);
+  const y = await a.canais.adicionarEtapa(cwd, r.etapas[1].id);
+  assert.deepEqual([y.tipo, y.alvo, y.corpo.titulo, y.corpo.status], ['criar_fase', codigo, 'Relatórios de vendas', 'Finalizado']);
+  assert.match(y.corpo.descricao, /PDF e mensal/);
+  await assert.rejects(a.canais.adicionarEtapa(cwd, r.etapas[1].id), /já existe um rascunho/i);
+  await assert.rejects(a.canais.adicionarEtapa(cwd, 'e999'), /Rode a análise/);
+  assert.equal(a.escritas.length, 0);
+});
+test('analisar (canal): sem IA ou com IA quebrada cai na heurística; erros do git são claros', async () => {
+  const a = await ambiente();
+  a.commits = historico;
+  a.iaErro = true;
+  const r = await a.canais.analisar(cwd, { dias: 3650 });
+  assert.equal(r.usouIA, false);
+  assert.match(r.avisos.join(' '), /IA indisponível/);
+  assert.equal(r.etapas.length, 4);
+  a.prompts.length = 0;
+  assert.equal((await a.canais.analisar(cwd, { dias: 3650, ia: false })).avisos.length, 0);
+  assert.equal(a.prompts.length, 0);
+  a.iaErro = false; a.iaTexto = 'lixo';
+  assert.match((await a.canais.analisar(cwd, { dias: 3650 })).avisos.join(' '), /fora do formato/);
+  a.gitErro = 'canal do núcleo não declarado';
+  await assert.rejects(a.canais.analisar(cwd, {}), /histórico do Git/);
+  a.gitErro = ''; a.commits = [];
+  await assert.rejects(a.canais.analisar(cwd, {}), /não tem commits/);
+  a.commits = [commit('2020-01-01', 'antigo')];
+  await assert.rejects(a.canais.analisar(cwd, {}), /Nenhum commit desde/);
+  await assert.rejects(a.canais.analisar('/outro', {}), /Vincule/);
 });

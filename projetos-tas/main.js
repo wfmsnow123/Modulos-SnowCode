@@ -2,12 +2,14 @@
 const { randomUUID, createHash } = require('node:crypto');
 const { isDeepStrictEqual: igual } = require('node:util');
 const contrato = require('./contrato.json');
+const etapas = require('./etapas');
 const host = 'projetostas.grupoom.com.br';
 const permissoes = { criar_fase: 'fase.criar', atualizar_fase: 'fase.editar',
   comentar: 'fase.comentar', atualizar_projeto: 'projeto.editar' };
 const prj = /^PRJ-\d+$/, fase = /^F-\d+$/;
 const aberta = f => !['Finalizado', 'Rejeitado'].includes(f.status);
 const objeto = x => x && typeof x === 'object' && !Array.isArray(x);
+const LIMITE_COMMITS = 2000;
 const SEM_TOKEN = 'Conecte com o seu token pessoal do TAS.';
 function exigir(ok, mensagem) { if (!ok) throw new Error(mensagem); }
 
@@ -55,7 +57,7 @@ function permitido(i, caps) {
 }
 
 async function ativar(snow) {
-  const cache = new Map(), chamadas = [];
+  const cache = new Map(), chamadas = [], analises = new Map();
   let pausa = 0, assinatura = '', sequencia = Promise.resolve();
   const fila = await snow.config.get('fila') || [];
   const salvar = () => snow.config.set('fila', fila);
@@ -274,6 +276,49 @@ async function ativar(snow) {
       const projetos = await Promise.all(itens.map(async p => ({ ...p, wsjf: p.wsjf || (await projeto(p.codigo)).wsjf })));
       return { ...st, detalhe, projetos, total: lista.length, fila: fila.filter(i => i.origem === cwd)
         .map(i => ({ ...publico(i), habilitado: i.codigo === codigo && permitido(i, st.capabilities) && i.dono === assinatura })) };
+    },
+    // Etapas detectadas: lê o git do projeto local e compara com as fases do TAS. Só calcula; nada vai ao TAS daqui.
+    analisar: async (cwd, opcoes = {}) => {
+      const codigo = await vinculo(cwd);
+      exigir(codigo, 'Vincule o projeto primeiro.');
+      const d = await projeto(codigo, true);
+      const hoje = etapas.dia(Date.now());
+      const dias = Number.isInteger(opcoes?.dias) && opcoes.dias > 0 && opcoes.dias <= 3650 ? opcoes.dias : undefined;
+      const desde = etapas.desde(d.fases, hoje, { dias });
+      let bruto;
+      try { bruto = await snow.chamar('git:log', cwd, LIMITE_COMMITS); }
+      catch (e) { throw new Error('Não consegui ler o histórico do Git deste projeto (' + e.message + ').'); }
+      exigir(Array.isArray(bruto) && bruto.length, 'Este projeto não tem commits para analisar.');
+      const commits = bruto.filter(c => etapas.dia(c.data) >= desde);
+      const avisos = [];
+      if (bruto.length >= LIMITE_COMMITS) avisos.push('Histórico muito longo: só os ' + LIMITE_COMMITS + ' commits mais recentes foram lidos.');
+      exigir(etapas.limparCommits(commits).length, 'Nenhum commit desde ' + desde + '.');
+      let agrupadas, usouIA = false;
+      if (opcoes?.ia !== false) {
+        const listas = etapas.blocos(commits, etapas.PADROES.lacunaBlocosDias);
+        if (listas.length > etapas.MAX_BLOCOS_IA) avisos.push('Atividade extensa demais para a IA: usei o agrupamento por intervalo de dias.');
+        else if (listas.length > 1) {
+          try {
+            const r = await snow.ia.redigir(etapas.promptIA(listas), { timeoutMs: 120000 });
+            agrupadas = etapas.etapasDeIA(listas, r?.texto);
+            usouIA = !!agrupadas;
+            if (!agrupadas) avisos.push('A IA respondeu fora do formato: usei o agrupamento por intervalo de dias.');
+          } catch { avisos.push('IA indisponível: usei o agrupamento por intervalo de dias.'); }
+        }
+      }
+      const lista = etapas.analisar({ commits, fases: d.fases, hoje, agrupadas });
+      analises.set(cwd, { codigo, etapas: lista });
+      return { codigo, desde, hoje, usouIA, avisos, totalCommits: commits.length, etapas: lista };
+    },
+    // Cria o rascunho na fila existente (aprovação manual item a item continua obrigatória).
+    adicionarEtapa: async (cwd, id) => {
+      const a = analises.get(cwd), e = a?.etapas.find(x => x.id === id);
+      exigir(e?.sugestao && a.codigo === await vinculo(cwd), 'Rode a análise de novo: esta etapa não está mais disponível.');
+      const { tipo, alvo, campos } = e.sugestao;
+      const repetido = fila.some(i => i.origem === cwd && i.estado !== 'enviado' && i.tipo === tipo &&
+        (tipo === 'criar_fase' ? i.corpo.titulo === campos.titulo : i.alvo === alvo && igual(i.campos, campos)));
+      exigir(!repetido, 'Já existe um rascunho igual na fila.');
+      return propor({ tipo, alvo: alvo || undefined, campos }, cwd);
     },
     // Token colado na tela do modulo: so vai para o cofre (API e Tokens) depois que o TAS o aceita.
     conectar: exclusivo(async (valor) => {
