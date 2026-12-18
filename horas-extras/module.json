@@ -13,7 +13,7 @@
     "maximo": "1"
   },
   "manifest": "https://github.com/wfmsnow123/Modulos-SnowCode/releases/download/horas-extras/module.json",
-  "download": "https://github.com/wfmsnow123/Modulos-SnowCode/releases/download/horas-extras-v1.3.0/horas-extras-1.3.0.zip",
+  "download": "https://github.com/wfmsnow123/Modulos-SnowCode/releases/download/horas-extras-v1.3.1/horas-extras-1.3.1.zip",
   "permissoes": [
     "rede:humanus.crsistemas.net.br",
     "credenciais:he.*",
@@ -31,5 +31,5 @@
       "icone": "watch"
     }
   ],
-  "sha256": "c49d5698be90158dfcab350e9e1dfc666d46dd0ccc3f2bdeab73fea959f06c10"
+  "sha256": "cb6c0f8d79f005fd54903d68698ed07f711ab6e1d4cc3e88f55d2f914e244ed7"
 }
