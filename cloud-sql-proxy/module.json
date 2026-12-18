@@ -1,0 +1,21 @@
+{
+  "id": "cloud-sql-proxy",
+  "titulo": "Cloud SQL Proxy",
+  "versao": "1.0.0",
+  "autores": [
+    "Wesley Macena"
+  ],
+  "descricao": "Sobe o Cloud SQL Auth Proxy (db-sql-om:us-central1:pg-grom, IAM automático) escondido quando o SnowCode abre, reinicia se cair e encerra junto com o app. Se a porta 5432 já estiver em uso, aproveita o proxy que já está rodando.",
+  "url": "https://github.com/wfmsnow123/Modulos-SnowCode/tree/main/cloud-sql-proxy",
+  "compatibilidade": {
+    "minimo": "1.7.0",
+    "verificado": "1.10.2",
+    "maximo": "1"
+  },
+  "manifest": "https://github.com/wfmsnow123/Modulos-SnowCode/releases/download/cloud-sql-proxy/module.json",
+  "download": "https://github.com/wfmsnow123/Modulos-SnowCode/releases/download/cloud-sql-proxy-v1.0.0/cloud-sql-proxy-1.0.0.zip",
+  "permissoes": [],
+  "dependencias": [],
+  "main": "main.js",
+  "sha256": "2e900e39f013bb2858c0bd515eb225f7015dd142e81bacbaedb00986cbec885c"
+}

@@ -6,6 +6,7 @@ Este repositório reúne módulos independentes do SnowCode. Cada pasta é um m�
 
 - [Horas Extras](horas-extras/): leitura de marcações do Ponto Web e cálculo de banco/horas extras.
 - [Projetos TAS](projetos-tas/): consulta e propostas para projetos TAS.
+- [Cloud SQL Proxy](cloud-sql-proxy/): sobe o Cloud SQL Auth Proxy em segundo plano enquanto o SnowCode está aberto.
 
 ## Criar um módulo
 
