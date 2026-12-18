@@ -29,7 +29,11 @@ function empacotar(raiz = process.cwd()) {
   }
   if (!fflate) throw new Error('fflate não encontrado; defina SNOWCODE_DIR para um clone do SnowCode com dependências instaladas');
   const { zipSync } = fflate;
-  const arquivos = new Set(['module.json', manifesto.main, manifesto.renderer, manifesto.estilos, 'contrato.json', 'LICENSE']);
+  // tudo que o módulo carrega fica na raiz: .js/.json/.css de lá entram, menos as ferramentas de build
+  const FORA = new Set(['empacotar.js', 'publicar.js', 'package.json', 'package-lock.json']);
+  const raizArquivos = fs.readdirSync(raiz, { withFileTypes: true })
+    .filter((d) => d.isFile() && /\.(js|json|css)$/i.test(d.name) && !FORA.has(d.name)).map((d) => d.name);
+  const arquivos = new Set(['module.json', manifesto.main, manifesto.renderer, manifesto.estilos, ...raizArquivos.sort(), 'LICENSE']);
   const entradas = {};
   for (const arquivo of arquivos) {
     if (!arquivo) continue;
@@ -41,6 +45,14 @@ function empacotar(raiz = process.cwd()) {
     entradas[arquivo] = arquivo === 'module.json'
       ? Buffer.from(JSON.stringify({ ...manifesto, sha256: undefined }, null, 2) + '\n')
       : fs.readFileSync(origem);
+  }
+  // require('./x') de um arquivo do pacote que não está no pacote quebraria o módulo só depois de instalado
+  for (const [arquivo, conteudo] of Object.entries(entradas)) {
+    if (!/\.js$/i.test(arquivo)) continue;
+    for (const m of String(conteudo).matchAll(/require\(\s*['"](\.\.?\/[^'"]+)['"]\s*\)/g)) {
+      const alvo = path.posix.normalize(path.posix.join(path.posix.dirname(arquivo), m[1]));
+      if (![alvo, alvo + '.js', alvo + '.json'].some((x) => x in entradas)) throw new Error(`${arquivo} usa require('${m[1]}'), que não está no pacote`);
+    }
   }
 
   const dist = path.join(raiz, 'dist');

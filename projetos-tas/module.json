@@ -1,7 +1,7 @@
 {
   "id": "projetos-tas",
   "titulo": "Projetos TAS",
-  "versao": "1.2.1",
+  "versao": "1.2.2",
   "autores": [
     "Snow"
   ],
@@ -13,7 +13,7 @@
     "maximo": "1"
   },
   "manifest": "https://github.com/wfmsnow123/Modulos-SnowCode/releases/download/projetos-tas/module.json",
-  "download": "https://github.com/wfmsnow123/Modulos-SnowCode/releases/download/projetos-tas-v1.2.1/projetos-tas-1.2.1.zip",
+  "download": "https://github.com/wfmsnow123/Modulos-SnowCode/releases/download/projetos-tas-v1.2.2/projetos-tas-1.2.2.zip",
   "permissoes": [
     "rede:projetostas.grupoom.com.br",
     "credenciais:tas.*",
@@ -36,5 +36,5 @@
       "icone": "checklist"
     }
   ],
-  "sha256": "cd6da98dc697e85271781e9dd26cf4f75d6607e4d6ee442e994dc1085c89ef5d"
+  "sha256": "d391421cd46eda89cef5b13c5ce0fed631a8c5d8a7de7853efc9fde5f3328e24"
 }
