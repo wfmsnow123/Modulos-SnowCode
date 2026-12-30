@@ -494,9 +494,37 @@ async function ativar(snow, { agora: relogioFn = () => new Date() } = {}) {
   }
 
   await snow.handle('he:estado', () => estado());
-  await snow.handle('he:consultarRhFlow', () => {
+  await snow.handle('he:consultarRhFlow', async () => {
     if (!snow.rhflow) throw new Error('Atualize o SnowCode para consultar o RH Flow.');
-    return snow.rhflow.solicitacoes();
+    const pedidos = await snow.rhflow.solicitacoes();
+    if (pedidos.length && !pedidos.some(p => 'motivo' in p)) {
+      throw new Error('Atualize o SnowCode para importar os motivos do RH Flow.');
+    }
+    // O núcleo entrega os pedidos mais recentes primeiro. Um campo por dia.
+    const motivos = new Map();
+    for (const { dia, status, motivo } of pedidos) {
+      const texto = typeof motivo === 'string' ? motivo.trim().slice(0, 500) : '';
+      if (texto && status !== 'cancelado' && !motivos.has(dia)) motivos.set(dia, texto);
+    }
+    const alterados = [];
+    for (const d of dias()) {
+      const motivo = motivos.get(d.dia);
+      if (!motivo || d.he50 + d.he100 <= 0 || d.motivo.trim()) continue;
+      const reg = cfg.dias[d.dia];
+      alterados.push({ reg, anterior: reg.motivo, motivo });
+      reg.motivo = motivo;
+    }
+    if (alterados.length) {
+      try { await salvar(); }
+      catch (erro) {
+        for (const { reg, anterior, motivo } of alterados) {
+          if (reg.motivo === motivo) reg.motivo = anterior;
+        }
+        throw erro;
+      }
+      avisar();
+    }
+    return alterados.length;
   });
   await snow.handle('he:puxar', async () => { await puxar('manual'); return estado(); });
   const projetosParaMotivo = async () => {

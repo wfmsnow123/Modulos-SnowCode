@@ -138,7 +138,7 @@ test('módulo num processo real: login com cookie guardado no main, só chamadas
       return { enviar: (m) => p.send(m), ouvir: (fn) => p.on('message', fn), aoSair: (fn) => p.on('exit', fn), matar: () => p.kill() };
     },
     depsApi: () => ({ cofre: cofreFalso(), fetch: pontoWebFalso(chamadas), config: { get: (k) => cfg[k], set: (k, v) => { cfg[k] = v; } }, projetos: () => [], enviar: (c, d) => eventos.push([c, d]),
-      consultarRhFlow: () => [{ dia: '2026-12-01', status: 'aprovado' }] }),
+      consultarRhFlow: () => [{ dia: '2026-12-01', status: 'aprovado', motivo: 'Plantão' }] }),
     aoCanal: (c, fn) => canais.set(c, fn), aoSairCanal: (c) => canais.delete(c),
   });
   tt.after(() => exec.parar(man.id));
@@ -151,7 +151,7 @@ test('módulo num processo real: login com cookie guardado no main, só chamadas
   await exec.iniciar(man, RAIZ);
   assert.ok(canais.has('he:estado') && canais.has('he:puxar') && canais.has('he:salvarLogin'));
   assert.equal((await canais.get('he:estado')()).temLogin, false);
-  assert.deepEqual(await canais.get('he:consultarRhFlow')(), [{ dia: '2026-12-01', status: 'aprovado' }]);
+  assert.equal(await canais.get('he:consultarRhFlow')(), 0);
 
   const errado = await canais.get('he:salvarLogin')({ usuario: 'wes', senha: 'errada' });
   assert.equal(errado.ok, false); assert.match(errado.estado.erro, /recusou o login/);
@@ -289,4 +289,50 @@ test('termo aditivo: 42h desde 01/12/2026, 40h desde 01/10/2027, sem compensaç�
   assert.equal(R.tipo('2026-12-28').previsto, 504, 'segunda depois de 25/12 (sexta)');
   assert.equal(R.tipo('2027-01-04').previsto, 504, 'segunda depois de 01/01 (sexta)');
   assert.equal(I.criarRegras(() => ['2027-01-20']).tipo('2027-01-21').previsto, 504, 'quinta depois de feriado na quarta');
+});
+
+test('RH Flow só preenche motivos vazios dos dias com HE e preserva a tabela', async (t) => {
+  const canais = new Map();
+  const marcas = [480, 720, 780, 1200];
+  const dados = { dias: {
+    '2026-12-01': { marcas, solicitado: true },
+    '2026-12-02': { marcas, motivo: 'Manual' },
+    '2026-12-03': { marcas, solicitado: false },
+    '2026-12-04': { marcas: [480, 720] },
+    '2026-12-07': { marcas },
+  } };
+  const anterior = structuredClone(dados.dias);
+  let gravacoes = 0;
+  const eventos = [];
+  let resposta = [
+    { dia: '2026-12-01', status: 'pendente_rh', motivo: ' Plantão ' },
+    { dia: '2026-12-01', status: 'aprovado', motivo: 'Anterior' },
+    { dia: '2026-12-02', status: 'ajustado', motivo: 'Outro' },
+    { dia: '2026-12-03', status: 'cancelado', motivo: 'Cancelado' },
+    { dia: '2026-12-04', status: 'aprovado', motivo: 'Sem HE' },
+    { dia: '2026-12-05', status: 'aprovado', motivo: 'Sem registro' },
+    { dia: '2026-12-07', status: 'ajustado', motivo: 'Entrega' },
+  ];
+  await require('../main.js').ativar({
+    handle: (canal, fn) => canais.set(canal, fn),
+    aoFechar: fn => t.after(fn),
+    credencial: async () => '',
+    config: { get: () => dados, set: async () => { gravacoes++; } },
+    enviar: async (canal, estado) => eventos.push({ canal, estado }),
+    rhflow: { solicitacoes: async () => resposta },
+  }, { agora: () => new Date(2026, 11, 30, 12) });
+  const consultar = canais.get('he:consultarRhFlow');
+  assert.equal(await consultar(), 2);
+  anterior['2026-12-01'].motivo = 'Plantão';
+  anterior['2026-12-07'].motivo = 'Entrega';
+  assert.deepEqual(dados.dias, anterior);
+  assert.equal(eventos[0].canal, 'he:mudou');
+  assert.equal(eventos[0].estado.dias.length, 5);
+  assert.equal(await consultar(), 0);
+  resposta = [];
+  assert.equal(await consultar(), 0);
+  resposta = [{ dia: '2026-12-03', status: 'pendente_rh' }];
+  await assert.rejects(consultar(), /Atualize o SnowCode/);
+  assert.equal(gravacoes, 1);
+  assert.deepEqual(dados.dias, anterior);
 });

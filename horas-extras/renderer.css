@@ -12,7 +12,7 @@
 .he-login label, .he-config label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .he-config summary { cursor: pointer; font-weight: 600; }
 .he-acoes { display: flex; gap: 6px; }
-.he-tabela { padding: 0; overflow: auto; }
+.he-tabela { flex: 1 0 180px; padding: 0; overflow: auto; }
 .he-tabela table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .he-tabela th, .he-tabela td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; vertical-align: middle; }
 .he-tabela th { color: var(--muted); font-weight: 500; font-size: 12px; position: sticky; top: 0; background: var(--surface, var(--inset)); }

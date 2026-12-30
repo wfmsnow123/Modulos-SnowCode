@@ -21,7 +21,7 @@ No campo **Motivo**, abra **Sugerir motivo**, informe seus e-mails de autoria no
 
 O login fica no cofre do SnowCode (`he.usuario` e `he.senha`). Os cookies da sessão ficam no processo principal do SnowCode e nunca chegam ao módulo; isso exige um SnowCode com `snow.fetch({ sessao })`.
 
-**Consultar RH Flow.** Na Central de Bancos do SnowCode, edite a conexão PostgreSQL usada pelo RH Flow, mantenha **Abrir em somente leitura** e preencha **E-mail no RH Flow** com a conta a consultar. Deixe o campo vazio nas demais conexões. Em Horas Extras, clique em **Consultar RH Flow** para ver as datas e os status das solicitações dos últimos 90 dias. Isso exige uma versão do SnowCode com a permissão `rhflow:horas-extras`.
+**Consultar RH Flow.** Na Central de Bancos do SnowCode, edite a conexão PostgreSQL usada pelo RH Flow, mantenha **Abrir em somente leitura** e preencha **E-mail no RH Flow** com a conta a consultar. Deixe o campo vazio nas demais conexões. Em Horas Extras, clique em **Consultar RH Flow** para preencher os motivos vazios dos dias com HE exibidos na tabela. Para cada dia, vale a justificativa mais recente de uma solicitação não cancelada dos últimos 90 dias. A marcação de solicitado é manual. Isso exige uma versão do SnowCode com a permissão `rhflow:horas-extras`.
 
 ## Desenvolver
 

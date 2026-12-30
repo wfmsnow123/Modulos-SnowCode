@@ -181,29 +181,20 @@ function Config({ estado, setEstado }) {
       estado.temLogin ? h('button', { className: 'btn', onClick: esquecer }, ic('trash'), ' Esquecer login') : null));
 }
 
-const STATUS_RH = {
-  pendente_rh: 'Em análise pelo RH', pendente_gestor: 'Aguardando gestor', aprovado: 'Aprovada',
-  ajustado: 'Ajustada na folha', recusado_gestor: 'Recusada pelo gestor', recusado_rh: 'Recusada pelo RH', cancelado: 'Cancelada',
-};
-
 function ConsultarRhFlow() {
-  const [lista, setLista] = useState(null);
-  const [erro, setErro] = useState('');
   const [ocupado, setOcupado] = useState(false);
   async function consultar() {
     setOcupado(true);
-    setLista(null);
-    setErro('');
-    try { setLista(await invoke('he:consultarRhFlow')); }
-    catch (e) { setErro(limparErro(e)); }
+    try {
+      const total = await invoke('he:consultarRhFlow');
+      const mensagem = total === 1 ? '1 motivo preenchido.' : total + ' motivos preenchidos.';
+      notificar(total ? mensagem : 'Nenhum motivo novo para preencher.', 'ok');
+    } catch (e) { notificar(limparErro(e), 'erro'); }
     finally { setOcupado(false); }
   }
-  return h('section', { className: 'cartao he-config', 'aria-label': 'Solicitações no RH Flow' },
-    h('button', { className: 'btn', onClick: consultar, disabled: ocupado }, ocupado ? 'Consultando…' : 'Consultar RH Flow'),
-    erro && h('p', { role: 'alert' }, erro),
-    lista?.length === 0 && h('p', { role: 'status' }, 'Nenhuma solicitação de horas extras nos últimos 90 dias.'),
-    lista?.length > 0 && h('ul', { 'aria-label': 'Datas e status das solicitações' }, lista.map(({ dia, status }, i) =>
-      h('li', { key: `${dia}-${i}` }, h('time', { dateTime: dia }, br(dia)), ` · ${STATUS_RH[status] || status}`))));
+  return h('button', { className: 'btn', onClick: consultar, disabled: ocupado,
+    title: 'Preencher motivos vazios com as justificativas do RH Flow' },
+    ocupado ? 'Consultando…' : 'Consultar RH Flow');
 }
 
 function Tela() {
@@ -226,6 +217,7 @@ function Tela() {
       h('span', { className: 'dica' }, estado.ultimaLeitura ? `lido ${new Date(estado.ultimaLeitura).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : 'ainda não lido'),
       h('div', { className: 'acoes' },
         h('button', { className: 'btn', onClick: () => invoke('sistema:abrirExterno', estado.urlPontoWeb) }, ic('link-external'), ' Ponto Web'),
+        h(ConsultarRhFlow),
         estado.urlSolicitacao ? h('button', { className: 'btn', onClick: () => invoke('sistema:abrirExterno', estado.urlSolicitacao) }, ic('link-external'), ' Solicitar HE') : null,
         h('button', { className: 'btn btn--primary', disabled: atualizando || !estado.temLogin, onClick: puxar, 'aria-busy': atualizando }, ic(atualizando ? 'sync codicon-modifier-spin' : 'sync'), atualizando ? ' Atualizando…' : ' Puxar'))),
     atualizando ? h('div', { className: 'he-progresso', role: 'status', 'aria-label': 'Atualizando marcações' }, h('span')) : null,
@@ -233,7 +225,6 @@ function Tela() {
       estado.erro ? h('div', { className: 'cartao he-erro' }, ic('error'), ' ', estado.erro) : null,
       !estado.erro && estado.erroPortal ? h('div', { className: 'cartao he-erro' }, ic('warning'), ' Portal: ', estado.erroPortal) : null,
       !estado.temLogin ? h(Login, { onSalvo: setEstado }) : null,
-      h(ConsultarRhFlow),
       h('div', { className: 'he-kpis' },
         h(Kpi, { rotulo: 'Hoje trabalhado', valor: hoje ? hm(hoje.trabalhado) : '—' }),
         h(Kpi, { rotulo: 'Banco hoje', valor: hoje ? hm(hoje.banco) : '—' }),

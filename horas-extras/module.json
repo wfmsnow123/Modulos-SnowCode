@@ -1,7 +1,7 @@
 {
   "id": "horas-extras",
   "titulo": "Horas Extras (Ponto Web)",
-  "versao": "1.4.0",
+  "versao": "1.4.1",
   "autores": [
     "Wesley Macena"
   ],
@@ -9,11 +9,11 @@
   "url": "https://github.com/wfmsnow123/Modulos-SnowCode/tree/main/horas-extras",
   "compatibilidade": {
     "minimo": "1.11.0",
-    "verificado": "1.11.0",
+    "verificado": "1.12.1",
     "maximo": "1"
   },
   "manifest": "https://github.com/wfmsnow123/Modulos-SnowCode/releases/download/horas-extras/module.json",
-  "download": "https://github.com/wfmsnow123/Modulos-SnowCode/releases/download/horas-extras-v1.4.0/horas-extras-1.4.0.zip",
+  "download": "https://github.com/wfmsnow123/Modulos-SnowCode/releases/download/horas-extras-v1.4.1/horas-extras-1.4.1.zip",
   "permissoes": [
     "rede:humanus.crsistemas.net.br",
     "credenciais:he.*",
@@ -35,5 +35,5 @@
       "icone": "watch"
     }
   ],
-  "sha256": "e543722b112067c449207c50983dde23c749ba577192d9f2702e7369a428542c"
+  "sha256": "525f11683f023a158736c4e4bbafe513a4b851d0d6e67a055dbf16a5693747ba"
 }
